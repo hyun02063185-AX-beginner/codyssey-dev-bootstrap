@@ -50,6 +50,10 @@ run_step "zsh autosuggestions" "$SCRIPT_DIR/scripts/setup-zsh-autosuggestions.sh
 
 run_step "VS Code extensions" "$SCRIPT_DIR/scripts/setup-vscode.sh"
 
+# Installed once; never updated here (update manually with: herdr update).
+run_step "Herdr CLI" "$SCRIPT_DIR/scripts/install-herdr.sh"
+run_step "Herdr agent skill" "$SCRIPT_DIR/scripts/setup-herdr-skill.sh"
+
 # Sign-in is optional and never counted as a failure.
 print -- "\n--- GitHub sign-in ---"
 "$SCRIPT_DIR/scripts/setup-gh-auth.sh"

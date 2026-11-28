@@ -83,6 +83,30 @@ else
 fi
 
 print -- ""
+print -- "Herdr"
+herdr_bin="$HOME/.local/bin/herdr"
+herdr_version=""
+[[ -x "$herdr_bin" ]] && herdr_version="$("$herdr_bin" --version 2>/dev/null | head -n 1)"
+if [[ -n "$herdr_version" ]]; then
+  report "CLI" "runs" "OK"
+  report "CLI version" "$herdr_version" "OK"
+else
+  report "CLI" "not found or does not run" "MISSING"
+  report "CLI version" "not found" "MISSING"
+fi
+herdr_path="$(command -v herdr 2>/dev/null || print -- 'not found')"
+[[ "$herdr_path" == "$herdr_bin" ]] && result="OK" || result="MISSING"
+report "CLI path" "${herdr_path/#$HOME/~}" "$result"
+for entry in "Codex skill:$HOME/.agents/skills/herdr" "Claude Code skill:$HOME/.claude/skills/herdr"; do
+  skill_file="${entry#*:}/SKILL.md"
+  if [[ -r "$skill_file" ]] && grep -Eq '^name:[[:space:]]*"?herdr"?[[:space:]]*$' "$skill_file"; then
+    report "${entry%%:*}" "${skill_file/#$HOME/~}" "OK"
+  else
+    report "${entry%%:*}" "missing: ${skill_file/#$HOME/~}" "MISSING"
+  fi
+done
+
+print -- ""
 # Sign-in state is reported but never counted as a failure.
 print -- "GitHub (sign-in optional)"
 if ! command -v gh >/dev/null 2>&1; then

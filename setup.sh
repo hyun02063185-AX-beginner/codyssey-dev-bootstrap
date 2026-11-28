@@ -79,11 +79,11 @@ fi
 print -- "  - Sign in yourself to GitHub, Codex, Claude Code, Claude, Discord (and ChatGPT)."
 print -- "  - Approve macOS permission prompts (notifications, accessibility, ...) when apps ask."
 print -- "  - Open a new terminal so ~/.zshrc changes take effect."
-print -- "  - Before leaving a shared Mac: ./cleanup.sh (includes gh auth logout)."
+print -- "  - Before leaving a shared Mac: ./cleanup.sh (gh auth logout, herdr server stop)."
 
 print -- ""
 rule
-if [[ "${(j::)${(v)step_status}}" == "OKOKOKOK" ]]; then
+if [[ "${(j::)${(@v)step_status}}" == "OKOKOKOK" ]]; then
   print -- " Setup completed"
   rule
   exit 0

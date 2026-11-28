@@ -34,6 +34,8 @@ chmod +x setup.sh setup-apps.sh bootstrap.sh verify.sh update.sh cleanup.sh scri
 - `~/.zshrc`의 Codyssey PATH 관리 블록
 - zsh inline autosuggestions (`~/.zsh/zsh-autosuggestions`) 및 기본 Tab completion
 - VS Code 확장 `anthropic.claude-code`, `openai.chatgpt`
+- Herdr CLI (`~/.local/bin/herdr`): 공식 설치기(`https://herdr.dev/install.sh`)가 Intel/Apple Silicon 바이너리를 골라 릴리스 manifest의 SHA-256 체크섬을 확인한 뒤 설치
+- Herdr 에이전트 스킬: Codex(`~/.agents/skills/herdr`)와 Claude Code(`~/.claude/skills/herdr`)에 글로벌 설치
 
 `bootstrap.sh`는 단독으로 실행해도 됩니다. 필수 시스템 도구가 없다면 원인을 표시하고, 설치 가능한 나머지 단계는 계속 시도합니다. 새 터미널을 열면 `.zshrc` 설정이 자동으로 적용됩니다.
 
@@ -84,6 +86,33 @@ gh auth setup-git                                                # git HTTPS pus
 - 로그인을 건너뛰거나 실패해도 개발환경 설치 실패로 처리하지 않습니다. `verify.sh`는 `gh` 설치(필수)와 로그인 상태(선택)를 따로 보고합니다.
 - `gh`로 이슈·PR 생성 등 GitHub API 쓰기 작업을 할 때 HTTP 403이 나오면 설치 문제가 아니라, 계정이나 토큰이 해당 저장소·조직에 쓰기 권한이 없거나 조직이 앱 접근을 승인하지 않은 경우일 수 있습니다. 저장소/조직 권한을 확인하세요. 이 저장소는 권한을 변경하지 않습니다.
 
+### Herdr (터미널 CLI + 에이전트 스킬)
+
+[Herdr](https://herdr.dev)는 여러 코딩 에이전트를 workspace·tab·pane으로 나눠 실행하고, 터미널을 닫아도 세션을 유지하는 터미널 멀티플렉서입니다.
+
+- **CLI와 GUI 앱의 차이**: `herdr` CLI는 지금 쓰는 터미널(Terminal, VS Code 터미널 등) 안에서 동작하는 단일 실행 파일입니다. `Herdr.app`은 같은 기능을 별도 데스크톱 창으로 감싼 GUI 앱입니다. 이 저장소는 **CLI만** 설치합니다.
+- **Intel Mac에서 CLI를 쓰는 이유**: 현재 Intel Mac용 공식 `Herdr.app` 완성 빌드가 제공되지 않습니다. CLI는 macOS x86_64·arm64 공식 바이너리가 모두 있으므로, 교육장 Mac의 CPU와 관계없이 같은 방식으로 씁니다.
+- **설치 방식**: 공식 설치 스크립트를 내려받아 `~/.local/bin`에 설치합니다. sudo·Homebrew는 쓰지 않고, PATH는 기존 Codyssey `.zshrc` 블록(`~/.local/bin`)을 그대로 사용합니다. 이미 `~/.local/bin/herdr`가 정상 실행되면 SKIP하며, Herdr 설정과 세션(`~/.config/herdr`)은 건드리지 않습니다.
+- **에이전트 스킬**: `npx --yes skills add herdrdev/herdr --skill herdr -g -a codex -a claude-code -y`로 `herdr` 스킬 하나만 추가합니다. 다른 스킬과 에이전트 설정은 바꾸지 않으며, 두 에이전트에 이미 있으면 SKIP합니다.
+
+Codex·Claude Code와 함께 사용하기:
+
+```bash
+herdr                 # Herdr 세션 시작(이미 실행 중이면 다시 연결)
+# Herdr pane 안에서 codex 또는 claude 실행
+```
+
+Herdr pane 안에서 실행한 Codex·Claude Code는 `HERDR_ENV=1` 환경에서 Herdr 스킬을 쓸 수 있습니다. 에이전트에게 "Herdr로 옆 pane에서 테스트를 실행해 줘"처럼 Herdr를 명시해 요청하면 pane·tab·다른 에이전트를 제어합니다. Herdr를 언급하지 않으면 스킬을 쓰지 않습니다.
+
+버전 확인과 업데이트:
+
+```bash
+herdr --version       # 현재 버전 (./verify.sh의 Herdr 항목에도 표시)
+herdr update          # 최신 버전으로 직접 업데이트
+```
+
+`setup.sh`/`bootstrap.sh`는 이미 설치된 Herdr를 업데이트하지 않습니다. 업데이트는 필요할 때 `herdr update`로 직접 실행하세요.
+
 ### 로그인과 권한
 
 다음은 자동화하지 않습니다. 설치 후 직접 로그인하세요.
@@ -105,7 +134,7 @@ gh auth setup-git                                                # git HTTPS pus
 ./verify.sh
 ```
 
-OS/CPU, 핵심 도구와 버전, 실행 파일 경로, PATH, 필수 VS Code 확장, 데스크톱 앱을 한눈에 보여 줍니다. 단독 실행 시 ChatGPT/Claude/Discord 데스크톱 앱은 선택 항목입니다. 없으면 `[OPTIONAL / MANUAL]`, 서명 검증에 실패하면 `[WARN]`으로 표시할 뿐 검증 실패로 처리하지 않습니다. `setup.sh`에서 실행할 때는 Claude·Discord가 필수 항목이 됩니다.
+OS/CPU, 핵심 도구와 버전, 실행 파일 경로, PATH, Herdr CLI·스킬, 필수 VS Code 확장, 데스크톱 앱을 한눈에 보여 줍니다. 단독 실행 시 ChatGPT/Claude/Discord 데스크톱 앱은 선택 항목입니다. 없으면 `[OPTIONAL / MANUAL]`, 서명 검증에 실패하면 `[WARN]`으로 표시할 뿐 검증 실패로 처리하지 않습니다. `setup.sh`에서 실행할 때는 Claude·Discord가 필수 항목이 됩니다.
 
 ## 반복 사용
 
@@ -190,6 +219,14 @@ rm ~/.ssh/b3-1-ec2-key.pem
 ```bash
 gh auth logout --hostname github.com
 ```
+
+Herdr는 터미널 창을 닫아도 백그라운드 세션이 남아 에이전트와 명령이 계속 실행될 수 있습니다. 공용 Mac 사용을 마칠 때는 작업을 저장한 뒤 직접 세션을 종료합니다.
+
+```bash
+herdr server stop
+```
+
+실행 중인 pane·에이전트 작업이 모두 종료되므로 `cleanup.sh`는 이 명령을 자동 실행하지 않고 안내만 합니다.
 
 v0.1의 cleanup은 의도적으로 파일을 삭제하지 않습니다. 공용 Mac에서 Git·GitHub CLI, Codex, Claude, 브라우저, VS Code의 로그인 세션을 직접 확인하도록 안내합니다. API 키·토큰·비밀번호·쿠키·인증 파일은 저장소에 커밋하지 마세요.
 
