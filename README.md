@@ -36,6 +36,7 @@ chmod +x setup.sh setup-apps.sh bootstrap.sh verify.sh update.sh cleanup.sh scri
 - VS Code 확장 `anthropic.claude-code`, `openai.chatgpt`
 - Herdr CLI (`~/.local/bin/herdr`): 공식 설치기(`https://herdr.dev/install.sh`)가 Intel/Apple Silicon 바이너리를 골라 릴리스 manifest의 SHA-256 체크섬을 확인한 뒤 설치
 - Herdr 에이전트 스킬: Codex(`~/.agents/skills/herdr`)와 Claude Code(`~/.claude/skills/herdr`)에 글로벌 설치
+- 터미널 디자인 High Contrast: D2Coding 글꼴, Terminal.app 프로필 `catppuccin-mocha-hc`, Herdr 색상, Claude Code 사용자 테마 파일 ([아래](#터미널-디자인-high-contrast))
 
 `bootstrap.sh`는 단독으로 실행해도 됩니다. 필수 시스템 도구가 없다면 원인을 표시하고, 설치 가능한 나머지 단계는 계속 시도합니다. 새 터미널을 열면 `.zshrc` 설정이 자동으로 적용됩니다.
 
@@ -92,7 +93,7 @@ gh auth setup-git                                                # git HTTPS pus
 
 - **CLI와 GUI 앱의 차이**: `herdr` CLI는 지금 쓰는 터미널(Terminal, VS Code 터미널 등) 안에서 동작하는 단일 실행 파일입니다. `Herdr.app`은 같은 기능을 별도 데스크톱 창으로 감싼 GUI 앱입니다. 이 저장소는 **CLI만** 설치합니다.
 - **Intel Mac에서 CLI를 쓰는 이유**: 현재 Intel Mac용 공식 `Herdr.app` 완성 빌드가 제공되지 않습니다. CLI는 macOS x86_64·arm64 공식 바이너리가 모두 있으므로, 교육장 Mac의 CPU와 관계없이 같은 방식으로 씁니다.
-- **설치 방식**: 공식 설치 스크립트를 내려받아 `~/.local/bin`에 설치합니다. sudo·Homebrew는 쓰지 않고, PATH는 기존 Codyssey `.zshrc` 블록(`~/.local/bin`)을 그대로 사용합니다. 이미 `~/.local/bin/herdr`가 정상 실행되면 SKIP하며, Herdr 설정과 세션(`~/.config/herdr`)은 건드리지 않습니다.
+- **설치 방식**: 공식 설치 스크립트를 내려받아 `~/.local/bin`에 설치합니다. sudo·Homebrew는 쓰지 않고, PATH는 기존 Codyssey `.zshrc` 블록(`~/.local/bin`)을 그대로 사용합니다. 이미 `~/.local/bin/herdr`가 정상 실행되면 SKIP하며, Herdr 설치 단계는 설정과 세션(`~/.config/herdr`)을 건드리지 않습니다. 색상은 아래 터미널 디자인 단계가 `config.toml`의 테마 항목만 바꿉니다.
 - **에이전트 스킬**: `npx --yes skills add herdrdev/herdr --skill herdr -g -a codex -a claude-code -y`로 `herdr` 스킬 하나만 추가합니다. 다른 스킬과 에이전트 설정은 바꾸지 않으며, 두 에이전트에 이미 있으면 SKIP합니다.
 
 Codex·Claude Code와 함께 사용하기:
@@ -112,6 +113,35 @@ herdr update          # 최신 버전으로 직접 업데이트
 ```
 
 `setup.sh`/`bootstrap.sh`는 이미 설치된 Herdr를 업데이트하지 않습니다. 업데이트는 필요할 때 `herdr update`로 직접 실행하세요.
+
+### 터미널 디자인 (High Contrast)
+
+교육장 Mac에서 승인한 터미널 디자인(2026-12-02)을 그대로 복원합니다. `bootstrap.sh`가 Herdr 다음 단계로 `scripts/setup-terminal-theme.sh`를 실행합니다. 값의 원본은 실제 적용된 설정에서 가져온 [`terminal/`](terminal) 폴더 파일입니다.
+
+| 항목 | 내용 |
+| --- | --- |
+| 글꼴 | D2Coding 1.4.0 Regular·Bold → `~/Library/Fonts`. 네이버 공식 릴리스 zip을 받아 [`versions.env`](versions.env)에 고정한 SHA-256(zip·글꼴 파일)을 확인한 뒤 설치. 글꼴 파일은 저장소에 넣지 않음 |
+| Terminal.app | 프로필 `catppuccin-mocha-hc`([`terminal/catppuccin-mocha-hc.terminal`](terminal/catppuccin-mocha-hc.terminal), Catppuccin Mocha 기반·MIT): D2Coding 15pt, 배경 `#1E1E2E` 불투명, 기본 글씨 `#F5F5FA`, 굵은 글씨 `#FFFFFF`, ANSI white `#BFC5D8`, bright black `#A6ADBB`, bright white `#FFFFFF`, 나머지 상태 색은 Catppuccin 그대로. 기본·시작 프로필로 지정. 기존 프로필은 지우지 않음 |
+| Herdr | `~/.config/herdr/config.toml`의 `[theme] name = "catppuccin"`과 `[theme.custom]` 5개(`text`·`subtext0`·`overlay1`·`overlay0`·`surface_dim`)만 설정. 다른 설정은 그대로 두고, `herdr config check` 통과 후에만 저장, 실행 중인 서버는 `herdr server reload-config`로 반영(pane·에이전트 유지) |
+| Claude Code | 사용자 테마 파일 `~/.claude/themes/codyssey-hc.json`("Codyssey High Contrast": dark 기반, 보조 글씨 `#BFC5D8`)만 설치. **선택은 자동화하지 않음** — Claude Code에서 `/theme` → "Codyssey High Contrast"(또는 터미널 색을 따르는 `dark-ansi`). 테마 폴더를 처음 만든 경우 다음 Claude Code 실행부터 목록에 보임 |
+| Codex | 공식 색상 설정이 없어 변경하지 않음(터미널 색을 따름) |
+
+- **반복 실행:** 이미 맞는 항목은 `[SKIP]`, 다른 항목만 고칩니다. 프로필이 이미 있으면 글꼴·기본/굵은 글씨·배경색은 그 자리에서 고치고, ANSI 색이 다르면(실행 중에는 안전하게 바꿀 수 없음) 프로필을 지우고 다시 실행하라고 안내합니다.
+- **적용 확인:** Terminal 설정은 바꾼 뒤 환경설정에서 실제 값을 다시 읽어 확인합니다. 다시 읽은 값이 다르면 `[MANUAL REQUIRED]`와 필요한 조치를 표시하고 이 단계는 실패(rc 1)로 끝나므로, `setup.sh`도 `Setup PARTIAL`이 됩니다. 조치 후 다시 실행하면 됩니다. "가져오기 창 닫기" 같은 안내는 `Notes`로만 표시하며 실패로 세지 않습니다.
+- **창을 닫지 않음:** 프로필을 처음 가져올 때 Terminal이 창을 하나 엽니다. 이미 쓰고 있을 수 있으므로 스크립트가 닫지 않습니다. 필요 없으면 직접 닫으세요.
+- **백업:** 바꿀 항목이 있을 때만, 첫 변경 직전에 `~/.codyssey-backups/terminal-theme-<시각>/`에 Terminal 설정(`defaults export`), Herdr `config.toml`, Claude 테마 파일, 변경 목록(`manifest.txt`)을 저장합니다. 백업 파일 생성·복사(내용 비교 포함)나 변경 목록 기록이 하나라도 실패하면 해당 설정을 바꾸지 않고 실패로 끝냅니다. 개인 PC 로컬에만 남고 Git에는 들어가지 않습니다.
+- **복원:**
+  ```bash
+  ./scripts/setup-terminal-theme.sh restore            # 가장 최근 백업
+  ./scripts/setup-terminal-theme.sh restore <백업 폴더>
+  ```
+  Herdr 설정과 Claude 테마 파일을 되돌리고, 이 단계가 설치한 글꼴을 지우고, Terminal 기본·시작 프로필을 이전 값으로 돌립니다(되돌린 값을 다시 읽어 확인). 복사·삭제·복원 중 하나라도 실패하면 `Restore did NOT complete`와 rc 1, 손으로 할 일이 남으면 `[MANUAL REQUIRED]`와 rc 3으로 끝나며 `Restore finished`는 모두 끝났을 때만 표시합니다. 가져온 프로필 자체는 남겨 두므로 필요하면 Terminal → 설정 → 프로필에서 삭제합니다. 프로필 색을 고쳤던 경우 완전히 되돌리려면 Terminal을 종료한 뒤 `defaults import com.apple.Terminal <백업 폴더>/com.apple.Terminal.plist`를 실행합니다.
+- **시험 실행 격리:** `HOME`을 다른 폴더로 바꿔 실행하면(시험) Terminal.app 설정은 계정에 묶여 있으므로 건드리지 않고, 실행 중인 Herdr 서버에도 reload를 요청하지 않습니다. `HERDR_CONFIG_PATH`를 지정한 경우에도 서버에 요청하지 않습니다.
+- **재설치:** 같은 명령을 다시 실행합니다. `./scripts/setup-terminal-theme.sh`를 단독으로 실행해도 됩니다. 일부만 하려면 `CODYSSEY_THEME_PARTS="fonts herdr"`처럼 지정하고, 이 단계를 건너뛰려면 `CODYSSEY_SKIP_TERMINAL_THEME=1 ./setup.sh`.
+- **수동 확인:** 처음 가져올 때 Terminal이 창을 하나 열었다 닫습니다. macOS가 Terminal 자동화 허용을 물으면 허용하세요. 이미 열린 창은 이전 프로필을 유지하므로 새 창을 엽니다.
+- **검증:** `./verify.sh`의 "Terminal Design (High Contrast)" 항목이 글꼴 해시, 프로필 글꼴·색 6개, 기본·시작 프로필, Herdr 테마 값과 `config check`, Claude 테마 파일을 실제로 읽어 확인합니다. 선택된 Claude 테마는 `[INFO]`로만 표시합니다.
+- **후속 검증 (미실시):** 새로 초기화된 Mac에서 Terminal 프로필을 처음 가져오는 경로는 이 Mac에 이미 적용돼 있어 아직 실제로 시험하지 않았습니다. 다음 Mac 초기화나 좌석 이동 때 `./setup.sh` 실행 결과(가져오기 창, 자동화 허용 질문, `verify.sh`의 Terminal 항목 모두 `[OK]`)를 확인해 기록합니다.
+- **update.sh / cleanup.sh와의 관계:** `update.sh`는 Codex·Claude Code만 다루며 디자인을 바꾸지 않습니다. 디자인 값이 바뀌면 `git pull` 후 `./setup.sh`(또는 이 스크립트)를 다시 실행합니다. `cleanup.sh`는 안내만 하며 글꼴·프로필·백업을 지우지 않습니다. 되돌리려면 위 `restore`를 씁니다.
 
 ### 로그인과 권한
 
@@ -134,7 +164,7 @@ herdr update          # 최신 버전으로 직접 업데이트
 ./verify.sh
 ```
 
-OS/CPU, 핵심 도구와 버전, 실행 파일 경로, PATH, Herdr CLI·스킬, 필수 VS Code 확장, 데스크톱 앱을 한눈에 보여 줍니다. 단독 실행 시 ChatGPT/Claude/Discord 데스크톱 앱은 선택 항목입니다. 없으면 `[OPTIONAL / MANUAL]`, 서명 검증에 실패하면 `[WARN]`으로 표시할 뿐 검증 실패로 처리하지 않습니다. `setup.sh`에서 실행할 때는 Claude·Discord가 필수 항목이 됩니다.
+OS/CPU, 핵심 도구와 버전, 실행 파일 경로, PATH, Herdr CLI·스킬, 터미널 디자인, 필수 VS Code 확장, 데스크톱 앱을 한눈에 보여 줍니다. 단독 실행 시 ChatGPT/Claude/Discord 데스크톱 앱은 선택 항목입니다. 없으면 `[OPTIONAL / MANUAL]`, 서명 검증에 실패하면 `[WARN]`으로 표시할 뿐 검증 실패로 처리하지 않습니다. `setup.sh`에서 실행할 때는 Claude·Discord가 필수 항목이 됩니다.
 
 ## 반복 사용
 
