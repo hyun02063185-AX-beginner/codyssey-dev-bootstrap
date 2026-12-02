@@ -75,3 +75,21 @@ tt_toml_get() { # file section key
 }
 
 tt_upper() { print -r -- "${(U)1}"; }
+
+# --- test isolation ------------------------------------------------------------
+# Home directory of the logged-in account (from the user database, not $HOME).
+tt_account_home() {
+  local name="${USER:-$(id -un)}" dir=""
+  [[ "$name" =~ '^[A-Za-z0-9._-]+$' ]] || return 1
+  dir="$(eval "print -r -- ~$name" 2>/dev/null)"
+  [[ "$dir" == /* ]] || dir="$(dscacheutil -q user -a name "$name" 2>/dev/null | awk '/^dir:/ {print $2; exit}')"
+  [[ "$dir" == /* ]] && print -r -- "$dir"
+}
+# True only for a normal run: $HOME is the account home and no custom Herdr
+# config path is set. Test runs with another HOME never touch Terminal.app
+# preferences (they belong to the account) or a running Herdr server.
+tt_real_environment() {
+  local account
+  account="$(tt_account_home)" || return 1
+  [[ "${HOME:A}" == "${account:A}" && -z "${HERDR_CONFIG_PATH:-}" ]]
+}

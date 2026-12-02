@@ -10,6 +10,10 @@
 # settings, running Herdr servers and AI sessions are left alone. Before the
 # first change of a run, the current settings are copied to
 # ~/.codyssey-backups/terminal-theme-<time>/ (local only, never committed).
+# A change is made only after its backup and its change-list entry were
+# written. Terminal settings are read back after every change. A run with a
+# HOME other than the account home (tests) skips Terminal.app and never asks a
+# running Herdr server to reload.
 
 SCRIPT_DIR="${0:A:h}"
 source "$SCRIPT_DIR/terminal-theme-common.sh"
@@ -21,21 +25,34 @@ usage() {
 }
 
 backup_dir=""
-manual=()
+manual=()   # required: the setting is NOT applied until the Owner does this
+notes=()    # advisory only: everything is applied
 failed=0
 
 ensure_backup() {
   [[ -n "$backup_dir" ]] && return 0
-  backup_dir="$TT_BACKUP_ROOT/terminal-theme-$(date +%Y%m%d-%H%M%S)"
-  mkdir -p "$backup_dir" && chmod 700 "$TT_BACKUP_ROOT" "$backup_dir" || { error "Cannot create $backup_dir"; return 1; }
-  tt_terminal_export > "$backup_dir/com.apple.Terminal.plist"
-  print -r -- "$(tt_terminal_default)" > "$backup_dir/terminal-default.txt"
-  print -r -- "$(tt_terminal_startup)" > "$backup_dir/terminal-startup.txt"
-  if [[ -f "$TT_HERDR_CONFIG" ]]; then cp -p "$TT_HERDR_CONFIG" "$backup_dir/herdr-config.toml"; else : > "$backup_dir/herdr-config.absent"; fi
-  if [[ -f "$TT_CLAUDE_THEME" ]]; then cp -p "$TT_CLAUDE_THEME" "$backup_dir/claude-theme.json"; else : > "$backup_dir/claude-theme.absent"; fi
-  ok "Backup of current settings: $backup_dir"
+  local dir="$TT_BACKUP_ROOT/terminal-theme-$(date +%Y%m%d-%H%M%S)"
+  if mkdir -p "$dir" && chmod 700 "$TT_BACKUP_ROOT" "$dir" &&
+     tt_terminal_export > "$dir/com.apple.Terminal.plist" && plutil -lint "$dir/com.apple.Terminal.plist" >/dev/null 2>&1 &&
+     print -r -- "$(tt_terminal_default)" > "$dir/terminal-default.txt" &&
+     print -r -- "$(tt_terminal_startup)" > "$dir/terminal-startup.txt" &&
+     { if [[ -f "$TT_HERDR_CONFIG" ]]; then cp -p "$TT_HERDR_CONFIG" "$dir/herdr-config.toml" && cmp -s "$TT_HERDR_CONFIG" "$dir/herdr-config.toml"; else : > "$dir/herdr-config.absent"; fi } &&
+     { if [[ -f "$TT_CLAUDE_THEME" ]]; then cp -p "$TT_CLAUDE_THEME" "$dir/claude-theme.json" && cmp -s "$TT_CLAUDE_THEME" "$dir/claude-theme.json"; else : > "$dir/claude-theme.absent"; fi } &&
+     print -r -- "# changes made by setup-terminal-theme.sh (read by restore)" > "$dir/manifest.txt"; then
+    backup_dir="$dir"
+    ok "Backup of current settings: $backup_dir"
+    return 0
+  fi
+  rm -rf "$dir"
+  error "Could not write a complete backup to $dir; nothing was changed."
+  return 1
 }
-record() { print -r -- "$*" >> "$backup_dir/manifest.txt"; }
+# Write the change-list entry BEFORE the change; if it cannot be written, the change is not made.
+record() {
+  print -r -- "$*" >> "$backup_dir/manifest.txt" && grep -Fqx -- "$*" "$backup_dir/manifest.txt" && return 0
+  error "Could not write to $backup_dir/manifest.txt; the change was not made."
+  return 1
+}
 
 terminal_osa() { osascript -e "tell application \"Terminal\"" -e "$1" -e "end tell" >/dev/null 2>&1; }
 osa_color() { # RRGGBB -> {r, g, b} in 0..65535
@@ -73,87 +90,140 @@ install_fonts() {
     [[ "$(tt_sha256 "$src")" == "$want" ]] || { error "$file in the release does not match its pinned SHA-256."; rm -rf "$work"; return 1; }
     ensure_backup || { rm -rf "$work"; return 1; }
     if [[ "$state" == MISMATCH ]]; then
-      cp -p "$TT_FONT_DIR/$file" "$backup_dir/$file" && record "font_replaced $file"
+      { cp -p "$TT_FONT_DIR/$file" "$backup_dir/$file" && cmp -s "$TT_FONT_DIR/$file" "$backup_dir/$file" && record "font_replaced $file"; } ||
+        { error "Could not back up the existing $file; it was not replaced."; rm -rf "$work"; return 1; }
     else
-      record "font_installed $file"
+      record "font_installed $file" || { rm -rf "$work"; return 1; }
     fi
-    cp "$src" "$TT_FONT_DIR/$file" && install "$file"
+    if ! cp "$src" "$TT_FONT_DIR/$file" || [[ "$(tt_font_state "$file" "$want")" != OK ]]; then
+      error "Could not install $file into $TT_FONT_DIR."
+      rm -rf "$work"; return 1
+    fi
+    install "$file (SHA-256 verified after copy)"
   done
   rm -rf "$work"
   ok "D2Coding installed in $TT_FONT_DIR"
 }
 
 # --- 2. Terminal.app profile ---------------------------------------------------
+# Items of the live profile that differ from high-contrast.env, one per line.
+terminal_mismatches() {
+  local plist kv got
+  plist="$(mktemp "${TMPDIR:-/tmp}/codyssey-terminal.XXXXXX")" || { print -- "preferences unreadable"; return; }
+  tt_terminal_export > "$plist"
+  if ! tt_profile_exists "$plist" "$TERMINAL_PROFILE_NAME"; then
+    print -- "profile $TERMINAL_PROFILE_NAME missing"
+  else
+    got="$(tt_profile_font "$plist" "$TERMINAL_PROFILE_NAME")"
+    [[ "$got" == "$TERMINAL_FONT_NAME $TERMINAL_FONT_SIZE" ]] || print -- "font ${got:-unknown} (expected $TERMINAL_FONT_NAME $TERMINAL_FONT_SIZE)"
+    for kv in $TERMINAL_COLORS; do
+      got="$(tt_profile_color "$plist" "$TERMINAL_PROFILE_NAME" "${kv%%=*}")"
+      [[ "$got" == "${kv#*=}" ]] || print -- "${kv%%=*} #${got:-?} (expected #${kv#*=})"
+    done
+  fi
+  [[ "$(tt_terminal_default)" == "$TERMINAL_PROFILE_NAME" ]] || print -- "default profile $(tt_terminal_default)"
+  [[ "$(tt_terminal_startup)" == "$TERMINAL_PROFILE_NAME" ]] || print -- "startup profile $(tt_terminal_startup)"
+  rm -f "$plist"
+}
+# Terminal may write preferences a moment after a change; read back for up to 5 s.
+terminal_settled_mismatches() {
+  local i out
+  for i in {1..10}; do
+    out="$(terminal_mismatches)"
+    [[ -z "$out" ]] && return 0
+    sleep 0.5
+  done
+  print -r -- "$out"
+}
+
 apply_terminal() {
   print -- "\n[2/4] Terminal.app profile $TERMINAL_PROFILE_NAME (D2Coding $TERMINAL_FONT_SIZE pt)"
-  local plist changed=0
-  plist="$(mktemp "${TMPDIR:-/tmp}/codyssey-terminal.XXXXXX")" || return 1
-  tt_terminal_export > "$plist"
+  if ! tt_real_environment; then
+    skip "Terminal.app settings belong to the account; not touched in a test HOME ($HOME)"
+    return 0
+  fi
+  local before after changed=0 line
+  before="$(terminal_mismatches)"
+  if [[ -z "$before" ]]; then
+    skip "Terminal profile already matches (read back from preferences)"
+    return 0
+  fi
 
-  if ! tt_profile_exists "$plist" "$TERMINAL_PROFILE_NAME"; then
-    ensure_backup || { rm -f "$plist"; return 1; }
+  if [[ "$before" == *"profile $TERMINAL_PROFILE_NAME missing"* ]]; then
+    ensure_backup && record "terminal_profile_imported $TERMINAL_PROFILE_NAME" || return 1
     install "Importing $TERMINAL_PROFILE_NAME (Terminal opens one window for the import)"
-    open "$TT_DATA_DIR/$TERMINAL_PROFILE_NAME.terminal" || { error "Terminal could not import the profile."; rm -f "$plist"; return 1; }
+    open "$TT_DATA_DIR/$TERMINAL_PROFILE_NAME.terminal" || { error "Terminal could not import the profile."; return 1; }
     local i
     for i in {1..20}; do
       sleep 0.5
-      tt_terminal_export > "$plist"
-      tt_profile_exists "$plist" "$TERMINAL_PROFILE_NAME" && break
+      [[ "$(terminal_mismatches)" != *"profile $TERMINAL_PROFILE_NAME missing"* ]] && break
     done
-    if ! tt_profile_exists "$plist" "$TERMINAL_PROFILE_NAME"; then
-      error "Profile import was not confirmed. Double-click terminal/$TERMINAL_PROFILE_NAME.terminal in Finder and run again."
-      rm -f "$plist"; return 1
-    fi
-    record "terminal_profile_imported $TERMINAL_PROFILE_NAME"
-    # Close only the idle window the import just opened (nothing else uses the new profile yet).
-    terminal_osa "repeat with w in (reverse of (get every window))
-      if name of current settings of tab 1 of w is \"$TERMINAL_PROFILE_NAME\" and busy of tab 1 of w is false then close w
-    end repeat" || manual+=("Close the extra Terminal window opened by the profile import.")
+    # The import window is never closed automatically: it may already be in use.
+    notes+=("Terminal opened a window for the profile import; close it yourself if you do not need it.")
     changed=1
   else
     # Existing profile: change only what differs.
-    local font want got kv key
+    local plist kv key want got font
+    typeset -A osa_prop=(TextColor "normal text color" BoldTextColor "bold text color" BackgroundColor "background color")
+    plist="$(mktemp "${TMPDIR:-/tmp}/codyssey-terminal.XXXXXX")" || return 1
+    tt_terminal_export > "$plist"
     font="$(tt_profile_font "$plist" "$TERMINAL_PROFILE_NAME")"
     if [[ "$font" != "$TERMINAL_FONT_NAME $TERMINAL_FONT_SIZE" ]]; then
-      ensure_backup || { rm -f "$plist"; return 1; }
-      if terminal_osa "set font name of settings set \"$TERMINAL_PROFILE_NAME\" to \"$TERMINAL_FONT_NAME\"
-        set font size of settings set \"$TERMINAL_PROFILE_NAME\" to $TERMINAL_FONT_SIZE"; then
-        record "terminal_font_changed ${font:-unknown}"; install "Profile font: ${font:-unknown} -> $TERMINAL_FONT_NAME $TERMINAL_FONT_SIZE"; changed=1
-      else
-        manual+=("Terminal > Settings > Profiles > $TERMINAL_PROFILE_NAME > Text: set font to $TERMINAL_FONT_NAME $TERMINAL_FONT_SIZE pt.")
-      fi
+      ensure_backup && record "terminal_font_changed ${font:-unknown}" || { rm -f "$plist"; return 1; }
+      terminal_osa "set font name of settings set \"$TERMINAL_PROFILE_NAME\" to \"$TERMINAL_FONT_NAME\"
+        set font size of settings set \"$TERMINAL_PROFILE_NAME\" to $TERMINAL_FONT_SIZE" && changed=1
     fi
-    typeset -A osa_prop=(TextColor "normal text color" BoldTextColor "bold text color" BackgroundColor "background color")
     for kv in $TERMINAL_COLORS; do
       key="${kv%%=*}"; want="${kv#*=}"
       got="$(tt_profile_color "$plist" "$TERMINAL_PROFILE_NAME" "$key")"
-      [[ "$got" == "$want" ]] && continue
-      ensure_backup || { rm -f "$plist"; return 1; }
-      if [[ -n "${osa_prop[$key]}" ]] && terminal_osa "set ${osa_prop[$key]} of settings set \"$TERMINAL_PROFILE_NAME\" to $(osa_color "$want")"; then
-        record "terminal_color_changed $key ${got:-unknown}"; install "Profile $key: #${got:-?} -> #$want"; changed=1
-      else
-        # ANSI colors are not scriptable while Terminal runs; re-import instead of editing its preferences file.
-        manual+=("Profile $key is #${got:-?} (expected #$want): delete $TERMINAL_PROFILE_NAME in Terminal > Settings > Profiles, then run this script again.")
-      fi
+      [[ "$got" == "$want" || -z "${osa_prop[$key]}" ]] && continue   # ANSI colors: reported below
+      ensure_backup && record "terminal_color_changed $key ${got:-unknown}" || { rm -f "$plist"; return 1; }
+      terminal_osa "set ${osa_prop[$key]} of settings set \"$TERMINAL_PROFILE_NAME\" to $(osa_color "$want")" && changed=1
     done
+    rm -f "$plist"
   fi
 
   # Default and startup profile for new windows.
   local current_default current_startup
   current_default="$(tt_terminal_default)"; current_startup="$(tt_terminal_startup)"
   if [[ "$current_default" != "$TERMINAL_PROFILE_NAME" || "$current_startup" != "$TERMINAL_PROFILE_NAME" ]]; then
-    ensure_backup || { rm -f "$plist"; return 1; }
-    if terminal_osa "set default settings to settings set \"$TERMINAL_PROFILE_NAME\"
-      set startup settings to settings set \"$TERMINAL_PROFILE_NAME\""; then
-      record "terminal_default_was $current_default"
-      record "terminal_startup_was $current_startup"
-      install "Default and startup profile: $current_default -> $TERMINAL_PROFILE_NAME"; changed=1
-    else
-      manual+=("Terminal > Settings > Profiles: select $TERMINAL_PROFILE_NAME and click Default (macOS may also ask to allow Terminal automation).")
-    fi
+    ensure_backup && record "terminal_default_was $current_default" && record "terminal_startup_was $current_startup" || return 1
+    terminal_osa "set default settings to settings set \"$TERMINAL_PROFILE_NAME\"
+      set startup settings to settings set \"$TERMINAL_PROFILE_NAME\"" && changed=1
   fi
-  rm -f "$plist"
-  (( changed )) && ok "Terminal profile ready. Windows already open keep their profile; open a new window." || skip "Terminal profile already matches"
+
+  # Read back: only what the preferences really show counts as applied.
+  after="$(terminal_settled_mismatches)"
+  if [[ -z "$after" ]]; then
+    ok "Terminal profile applied and read back. Windows already open keep their profile; open a new window."
+    return 0
+  fi
+  for line in ${(f)after}; do
+    case "$line" in
+      "profile "*) manual+=("Terminal profile was not imported: double-click terminal/$TERMINAL_PROFILE_NAME.terminal in Finder, then run this script again.") ;;
+      "default profile"*|"startup profile"*) manual+=("Terminal > Settings > Profiles: select $TERMINAL_PROFILE_NAME and click Default (now: ${line#* profile }; macOS may ask to allow Terminal automation).") ;;
+      font*) manual+=("Terminal > Settings > Profiles > $TERMINAL_PROFILE_NAME > Text: set the font to $TERMINAL_FONT_NAME $TERMINAL_FONT_SIZE pt (now: ${line#font }).") ;;
+      *) manual+=("Profile color $line: delete $TERMINAL_PROFILE_NAME in Terminal > Settings > Profiles, then run this script again.") ;;
+    esac
+  done
+  print -- "[MANUAL REQUIRED] Terminal profile not fully applied (read back: ${#${(f)after}} item(s) differ)"
+  return 0
+}
+
+# Ask a running Herdr server to re-read config.toml — only in a real run (never from a test HOME).
+herdr_reload() { # message
+  if ! tt_real_environment; then
+    ok "$1 (test HOME or custom HERDR_CONFIG_PATH: running Herdr server not contacted)"
+  elif command -v herdr >/dev/null 2>&1 && herdr status server 2>/dev/null | grep -q '^status: running'; then
+    if herdr server reload-config >/dev/null 2>&1; then
+      ok "$1; Herdr reloaded it (panes and agents keep running)"
+    else
+      notes+=("Run: herdr server reload-config   (or restart Herdr later) to show the new colors")
+      ok "$1 (the running server did not confirm the reload)"
+    fi
+  else
+    ok "$1 (applies when Herdr starts)"
+  fi
 }
 
 # --- 3. Herdr theme --------------------------------------------------------------
@@ -182,7 +252,9 @@ apply_herdr() {
   fi
   ensure_backup || return 1
   mkdir -p "${TT_HERDR_CONFIG:h}" || return 1
-  [[ -f "$TT_HERDR_CONFIG" ]] || { : > "$TT_HERDR_CONFIG"; record "herdr_config_created"; }
+  if [[ ! -f "$TT_HERDR_CONFIG" ]]; then
+    record "herdr_config_created" && : > "$TT_HERDR_CONFIG" || { error "Could not create $TT_HERDR_CONFIG"; return 1; }
+  fi
   local next="$TT_HERDR_CONFIG.codyssey-new"
   cp -p "$TT_HERDR_CONFIG" "$next" || return 1
   for entry in $todo; do
@@ -195,14 +267,9 @@ apply_herdr() {
     error "The updated Herdr config did not pass 'herdr config check'; the original was kept."
     return 1
   fi
+  record "herdr_config_changed" || { rm -f "$next"; return 1; }
   mv "$next" "$TT_HERDR_CONFIG" || { error "Could not write $TT_HERDR_CONFIG"; return 1; }
-  record "herdr_config_changed"
-  if command -v herdr >/dev/null 2>&1 && herdr status server 2>/dev/null | grep -q '^status: running'; then
-    herdr server reload-config >/dev/null 2>&1 && ok "Herdr reloaded the config (panes and agents keep running)" ||
-      manual+=("Run: herdr server reload-config")
-  else
-    ok "Herdr config updated (applies when Herdr starts)"
-  fi
+  herdr_reload "Herdr config updated"
 }
 
 # --- 4. Claude Code user theme ---------------------------------------------------
@@ -213,8 +280,9 @@ apply_claude_theme() {
     skip "Claude Code theme file already installed"
   else
     ensure_backup || return 1
-    [[ -f "$TT_CLAUDE_THEME" ]] && record "claude_theme_replaced" || record "claude_theme_installed"
-    mkdir -p "${TT_CLAUDE_THEME:h}" && cp "$src" "$TT_CLAUDE_THEME" || { error "Could not install the Claude Code theme."; return 1; }
+    if [[ -f "$TT_CLAUDE_THEME" ]]; then record "claude_theme_replaced"; else record "claude_theme_installed"; fi || return 1
+    mkdir -p "${TT_CLAUDE_THEME:h}" && cp "$src" "$TT_CLAUDE_THEME" && cmp -s "$src" "$TT_CLAUDE_THEME" ||
+      { error "Could not install the Claude Code theme."; return 1; }
     install "Claude Code theme file"
   fi
   # Selecting a theme is a personal choice made inside Claude Code; it is only explained here.
@@ -224,54 +292,92 @@ apply_claude_theme() {
 
 # --- restore -----------------------------------------------------------------------
 restore() {
-  local dir="${1:-}"
+  local dir="${1:-}" rfail=0 rmanual=()
   if [[ -z "$dir" ]]; then
     dir="$(ls -1dt "$TT_BACKUP_ROOT"/terminal-theme-* 2>/dev/null | head -n 1)"
   fi
   [[ -d "$dir" && -f "$dir/com.apple.Terminal.plist" ]] || { error "No backup found${dir:+ at $dir}. Backups are in $TT_BACKUP_ROOT."; return 1; }
   print -- "Restoring from $dir"
   local m="$dir/manifest.txt" line
-  [[ -f "$m" ]] || { warn "The backup has no change list; nothing to undo."; return 0; }
+  [[ -f "$m" ]] || { error "The backup has no change list (manifest.txt); nothing can be undone safely."; return 1; }
 
   # Herdr
   if grep -q '^herdr_config_changed' "$m"; then
-    if [[ -f "$dir/herdr-config.toml" ]]; then
-      cp -p "$dir/herdr-config.toml" "$TT_HERDR_CONFIG" && ok "Herdr config restored"
-    elif grep -q '^herdr_config_created' "$m"; then
-      rm -f "$TT_HERDR_CONFIG" && ok "Herdr config created by the theme step was removed"
+    if grep -q '^herdr_config_created' "$m"; then
+      if rm -f "$TT_HERDR_CONFIG" && [[ ! -e "$TT_HERDR_CONFIG" ]]; then ok "Herdr config created by the theme step was removed"
+      else error "Could not remove $TT_HERDR_CONFIG"; rfail=1; fi
+    elif [[ -f "$dir/herdr-config.toml" ]] && cp -p "$dir/herdr-config.toml" "$TT_HERDR_CONFIG" && cmp -s "$dir/herdr-config.toml" "$TT_HERDR_CONFIG"; then
+      ok "Herdr config restored"
+    else
+      error "Could not restore $TT_HERDR_CONFIG from $dir/herdr-config.toml"; rfail=1
     fi
-    command -v herdr >/dev/null 2>&1 && herdr status server 2>/dev/null | grep -q '^status: running' &&
-      herdr server reload-config >/dev/null 2>&1 && ok "Herdr reloaded the config"
+    (( rfail )) || herdr_reload "Herdr config is back"
   fi
   # Claude Code theme file
-  if grep -q '^claude_theme_replaced' "$m" && [[ -f "$dir/claude-theme.json" ]]; then
-    cp -p "$dir/claude-theme.json" "$TT_CLAUDE_THEME" && ok "Claude Code theme file restored"
+  if grep -q '^claude_theme_replaced' "$m"; then
+    if [[ -f "$dir/claude-theme.json" ]] && cp -p "$dir/claude-theme.json" "$TT_CLAUDE_THEME" && cmp -s "$dir/claude-theme.json" "$TT_CLAUDE_THEME"; then
+      ok "Claude Code theme file restored"
+    else
+      error "Could not restore $TT_CLAUDE_THEME"; rfail=1
+    fi
   elif grep -q '^claude_theme_installed' "$m"; then
-    rm -f "$TT_CLAUDE_THEME" && ok "Claude Code theme file removed (choose another theme with /theme if it was selected)"
+    if rm -f "$TT_CLAUDE_THEME" && [[ ! -e "$TT_CLAUDE_THEME" ]]; then
+      ok "Claude Code theme file removed (choose another theme with /theme if it was selected)"
+    else
+      error "Could not remove $TT_CLAUDE_THEME"; rfail=1
+    fi
   fi
   # Terminal default/startup profile (the imported profile itself is kept)
   local was_default was_startup
   was_default="$(sed -n 's/^terminal_default_was //p' "$m" | head -n 1)"
   was_startup="$(sed -n 's/^terminal_startup_was //p' "$m" | head -n 1)"
   if [[ -n "$was_default" || -n "$was_startup" ]]; then
-    if terminal_osa "${was_default:+set default settings to settings set \"$was_default\"}
-      ${was_startup:+set startup settings to settings set \"$was_startup\"}"; then
-      ok "Terminal default/startup profile: ${was_default:-unchanged} / ${was_startup:-unchanged}"
+    if ! tt_real_environment; then
+      rmanual+=("Terminal default/startup profile was not changed back from a test HOME; run restore as the account.")
     else
-      warn "Set the Terminal default profile back to \"$was_default\" in Terminal > Settings > Profiles."
+      terminal_osa "${was_default:+set default settings to settings set \"$was_default\"}
+        ${was_startup:+set startup settings to settings set \"$was_startup\"}"
+      sleep 1
+      if [[ ( -z "$was_default" || "$(tt_terminal_default)" == "$was_default" ) && ( -z "$was_startup" || "$(tt_terminal_startup)" == "$was_startup" ) ]]; then
+        ok "Terminal default/startup profile read back: ${was_default:-unchanged} / ${was_startup:-unchanged}"
+      else
+        rmanual+=("Terminal > Settings > Profiles: select \"$was_default\" and click Default (read back: $(tt_terminal_default)).")
+      fi
     fi
   fi
   grep -q '^terminal_\(color\|font\)_changed' "$m" &&
-    warn "Profile colors/font were edited; to undo fully, quit Terminal and run: defaults import com.apple.Terminal \"$dir/com.apple.Terminal.plist\""
+    rmanual+=("Profile colors/font were edited; to undo them, quit Terminal and run: defaults import com.apple.Terminal \"$dir/com.apple.Terminal.plist\"")
   grep -q '^terminal_profile_imported' "$m" &&
     print -- "  The $TERMINAL_PROFILE_NAME profile was left in place; delete it in Terminal > Settings > Profiles if unwanted."
   # Fonts
+  local f
   while IFS= read -r line; do
     case "$line" in
-      "font_installed "*) rm -f "$TT_FONT_DIR/${line#font_installed }" && ok "Removed font ${line#font_installed }" ;;
-      "font_replaced "*) cp -p "$dir/${line#font_replaced }" "$TT_FONT_DIR/" && ok "Restored font ${line#font_replaced }" ;;
+      "font_installed "*)
+        f="${line#font_installed }"
+        if rm -f "$TT_FONT_DIR/$f" && [[ ! -e "$TT_FONT_DIR/$f" ]]; then ok "Removed font $f"; else error "Could not remove $TT_FONT_DIR/$f"; rfail=1; fi ;;
+      "font_replaced "*)
+        f="${line#font_replaced }"
+        if cp -p "$dir/$f" "$TT_FONT_DIR/$f" && cmp -s "$dir/$f" "$TT_FONT_DIR/$f"; then ok "Restored font $f"; else error "Could not restore $TT_FONT_DIR/$f"; rfail=1; fi ;;
     esac
   done < "$m"
+
+  if (( ${#notes} )); then
+    print -- "\nNotes:"
+    for line in $notes; do print -r -- "  - $line"; done
+  fi
+  if (( ${#rmanual} )); then
+    print -- "\nManual steps (required):"
+    for line in $rmanual; do print -r -- "  - $line"; done
+  fi
+  if (( rfail )); then
+    error "Restore did NOT complete; fix the errors above and run restore again."
+    return 1
+  fi
+  if (( ${#rmanual} )); then
+    print -- "[MANUAL REQUIRED] Restore finished except the manual steps above."
+    return 3
+  fi
   ok "Restore finished."
 }
 
@@ -298,8 +404,12 @@ parts=(${=CODYSSEY_THEME_PARTS:-fonts terminal herdr claude})
 (( ${parts[(Ie)herdr]} )) && { apply_herdr || failed=1; }
 (( ${parts[(Ie)claude]} )) && { apply_claude_theme || failed=1; }
 
+if (( ${#notes} )); then
+  print -- "\nNotes:"
+  for line in $notes; do print -r -- "  - $line"; done
+fi
 if (( ${#manual} )); then
-  print -- "\nManual steps:"
+  print -- "\nManual steps (required — these settings are NOT applied yet):"
   for line in $manual; do print -r -- "  - $line"; done
 fi
 [[ -n "$backup_dir" ]] && print -- "Restore with: ./scripts/setup-terminal-theme.sh restore \"$backup_dir\""
@@ -307,6 +417,10 @@ if (( failed )); then
   error "Terminal design step did not complete; see the messages above."
   exit 1
 fi
-(( ${#manual} )) && { warn "Terminal design installed with manual steps remaining."; exit 0; }
+if (( ${#manual} )); then
+  # Not a PASS: setup.sh reports this step as failed until the manual steps are done.
+  print -- "[MANUAL REQUIRED] Terminal design is not fully applied; do the steps above, then run ./scripts/setup-terminal-theme.sh again."
+  exit 1
+fi
 ok "Terminal design (High Contrast) ready."
 exit 0
