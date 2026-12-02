@@ -1,0 +1,7 @@
+{
+  "name": "Codyssey High Contrast",
+  "base": "dark",
+  "overrides": {
+    "inactive": "#BFC5D8"
+  }
+}

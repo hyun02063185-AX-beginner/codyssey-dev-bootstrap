@@ -3,6 +3,7 @@
 SCRIPT_DIR="${0:A:h}"
 source "$SCRIPT_DIR/scripts/common.sh"
 source "$SCRIPT_DIR/scripts/apps-common.sh"
+source "$SCRIPT_DIR/scripts/terminal-theme-common.sh"
 
 status_failures=0
 report() {
@@ -105,6 +106,57 @@ for entry in "Codex skill:$HOME/.agents/skills/herdr" "Claude Code skill:$HOME/.
     report "${entry%%:*}" "missing: ${skill_file/#$HOME/~}" "MISSING"
   fi
 done
+
+print -- ""
+print -- "Terminal Design (High Contrast)"
+if [[ -n "${CODYSSEY_SKIP_TERMINAL_THEME:-}" ]]; then
+  printf '  %-18s %-28s [%s]\n' "design" "skipped (CODYSSEY_SKIP_TERMINAL_THEME)" "SKIP"
+else
+  for entry in "D2Coding:$D2CODING_REGULAR:$D2CODING_REGULAR_SHA256" "D2Coding Bold:$D2CODING_BOLD:$D2CODING_BOLD_SHA256"; do
+    font_state="$(tt_font_state "${${entry#*:}%%:*}" "${entry##*:}")"
+    [[ "$font_state" == OK ]] && report "${entry%%:*}" "$D2CODING_VERSION, SHA-256 verified" "OK" ||
+      report "${entry%%:*}" "${(L)font_state}: ~/Library/Fonts/${${entry#*:}%%:*}" "$font_state"
+  done
+  terminal_plist="$(mktemp "${TMPDIR:-/tmp}/codyssey-verify.XXXXXX")"
+  tt_terminal_export > "$terminal_plist"
+  if tt_profile_exists "$terminal_plist" "$TERMINAL_PROFILE_NAME"; then
+    report "Terminal profile" "$TERMINAL_PROFILE_NAME" "OK"
+    profile_font="$(tt_profile_font "$terminal_plist" "$TERMINAL_PROFILE_NAME")"
+    [[ "$profile_font" == "$TERMINAL_FONT_NAME $TERMINAL_FONT_SIZE" ]] && result="OK" || result="MISMATCH"
+    report "Profile font" "${profile_font:-unknown}" "$result"
+    for kv in $TERMINAL_COLORS; do
+      color="$(tt_profile_color "$terminal_plist" "$TERMINAL_PROFILE_NAME" "${kv%%=*}")"
+      [[ "$color" == "${kv#*=}" ]] && result="OK" || result="MISMATCH"
+      report "${kv%%=*}" "#${color:-?} (expected #${kv#*=})" "$result"
+    done
+  else
+    report "Terminal profile" "$TERMINAL_PROFILE_NAME not found" "MISSING"
+  fi
+  rm -f "$terminal_plist"
+  [[ "$(tt_terminal_default)" == "$TERMINAL_PROFILE_NAME" ]] && result="OK" || result="MISMATCH"
+  report "Default profile" "$(tt_terminal_default)" "$result"
+  [[ "$(tt_terminal_startup)" == "$TERMINAL_PROFILE_NAME" ]] && result="OK" || result="MISMATCH"
+  report "Startup profile" "$(tt_terminal_startup)" "$result"
+  herdr_value="$(tt_toml_get "$TT_HERDR_CONFIG" theme name)"
+  [[ "$herdr_value" == "$HERDR_THEME_NAME" ]] && result="OK" || result="MISMATCH"
+  report "Herdr theme" "${herdr_value:-not set}" "$result"
+  for kv in $HERDR_THEME_CUSTOM; do
+    herdr_value="$(tt_toml_get "$TT_HERDR_CONFIG" theme.custom "${kv%%=*}")"
+    [[ "$(tt_upper "$herdr_value")" == "$(tt_upper "${kv#*=}")" ]] && result="OK" || result="MISMATCH"
+    report "Herdr ${kv%%=*}" "${herdr_value:-not set}" "$result"
+  done
+  if [[ -x "$herdr_bin" ]]; then
+    "$herdr_bin" config check >/dev/null 2>&1 && report "Herdr config check" "ok" "OK" || report "Herdr config check" "issues: herdr config check" "FAIL"
+  fi
+  if [[ -f "$TT_CLAUDE_THEME" ]] && cmp -s "$TT_DATA_DIR/claude-theme-$CLAUDE_THEME_SLUG.json" "$TT_CLAUDE_THEME"; then
+    report "Claude theme file" "~/.claude/themes/$CLAUDE_THEME_SLUG.json" "OK"
+  else
+    report "Claude theme file" "missing or different" "MISSING"
+  fi
+  # Which theme is selected is a personal choice; reported only.
+  claude_theme="$(plutil -extract theme raw -o - "$HOME/.claude/settings.json" 2>/dev/null)" || claude_theme="default"
+  printf '  %-18s %-28s [%s]\n' "Claude selected" "$claude_theme (/theme to change)" "INFO"
+fi
 
 print -- ""
 # Sign-in state is reported but never counted as a failure.

@@ -54,6 +54,10 @@ run_step "VS Code extensions" "$SCRIPT_DIR/scripts/setup-vscode.sh"
 run_step "Herdr CLI" "$SCRIPT_DIR/scripts/install-herdr.sh"
 run_step "Herdr agent skill" "$SCRIPT_DIR/scripts/setup-herdr-skill.sh"
 
+# Terminal design (D2Coding, Terminal.app profile, Herdr colors, Claude theme file).
+# Changes only what differs; CODYSSEY_SKIP_TERMINAL_THEME=1 skips it.
+run_step "Terminal design (High Contrast)" "$SCRIPT_DIR/scripts/setup-terminal-theme.sh"
+
 # Sign-in is optional and never counted as a failure.
 print -- "\n--- GitHub sign-in ---"
 "$SCRIPT_DIR/scripts/setup-gh-auth.sh"
