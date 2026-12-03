@@ -28,23 +28,8 @@ run_step "Codex CLI" "$SCRIPT_DIR/scripts/install-codex.sh"
 run_step "Claude Code" "$SCRIPT_DIR/scripts/install-claude.sh"
 run_step "GitHub CLI" "$SCRIPT_DIR/scripts/install-gh.sh"
 
-print -- "\n--- zsh configuration ---"
-zshrc="$HOME/.zshrc"
-start_marker="# >>> codyssey-dev-bootstrap >>>"
-end_marker="# <<< codyssey-dev-bootstrap <<<"
-if [[ -f "$zshrc" ]] && grep -Fqx "$start_marker" "$zshrc" && grep -Fqx "$end_marker" "$zshrc"; then
-  skip "Existing Codyssey PATH block kept in $zshrc"
-else
-  {
-    print -- ""
-    print -- "$start_marker"
-    print -- 'export VOLTA_HOME="$HOME/.volta"'
-    print -- 'export PATH="$VOLTA_HOME/bin:$PATH"'
-    print -- 'export PATH="$HOME/.local/bin:$PATH"'
-    print -- "$end_marker"
-  } >> "$zshrc"
-  ok "Added Codyssey PATH block to $zshrc"
-fi
+# Checks the block's content (not only its markers) and repairs it after a backup.
+run_step "zsh PATH (~/.zshrc)" "$SCRIPT_DIR/scripts/setup-zsh-path.sh"
 
 run_step "zsh autosuggestions" "$SCRIPT_DIR/scripts/setup-zsh-autosuggestions.sh"
 
@@ -67,8 +52,16 @@ if [[ -z "$from_setup" ]]; then
   "$SCRIPT_DIR/verify.sh" || ((failures++))
 fi
 
+if [[ -z "$from_setup" ]]; then
+  print -- ""
+  print -- "This script cannot change the PATH of the terminal that ran it."
+  print -- "In this terminal, run:  source ~/.zshrc"
+  print -- "Then check:             herdr --version"
+  print -- "(New terminal windows load ~/.zshrc by themselves.)"
+fi
+
 if (( failures == 0 )); then
-  ok "Bootstrap complete. Open a new terminal to load .zshrc automatically."
+  ok "Bootstrap complete."
   exit 0
 fi
 

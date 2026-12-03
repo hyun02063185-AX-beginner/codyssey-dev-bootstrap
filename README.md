@@ -17,6 +17,20 @@ cd codyssey-dev-bootstrap
 3. **데스크톱 앱** (`setup-apps.sh`): Claude Desktop, Discord Desktop
 4. **최종 검증** (`verify.sh`): 개발환경 + Claude·Discord는 필수, ChatGPT는 선택 항목
 
+### 설치 후 현재 터미널에 PATH 적용 (중요)
+
+설치가 끝나면 **`./setup.sh`를 실행한 그 터미널에서** 다음 두 명령을 실행합니다.
+
+```bash
+source ~/.zshrc
+herdr --version
+```
+
+- `setup.sh`는 `~/.zshrc`의 Codyssey PATH 블록에 `~/.volta/bin`(Volta·Node·npm·Codex)과 `~/.local/bin`(Claude Code·gh·Herdr)을 등록합니다.
+- 스크립트는 자기 자신의 프로세스 안에서만 PATH를 바꿀 수 있고, **스크립트를 실행한 부모 터미널의 PATH는 바꿀 수 없습니다.** 그래서 설치가 정상이어도 같은 터미널에서 바로 `herdr`를 입력하면 `command not found`가 날 수 있습니다. 설치 누락이 아니라 셸 설정을 아직 읽지 않은 상태입니다.
+- `source ~/.zshrc`는 현재 터미널이 `~/.zshrc`를 다시 읽게 합니다. 터미널을 닫거나 재시작할 필요가 없고, 실행 중인 Herdr 세션·에이전트에도 영향이 없습니다. Codyssey PATH 블록은 여러 번 source해도 PATH 항목이 중복되지 않습니다.
+- 새로 여는 터미널 창은 `~/.zshrc`를 자동으로 읽으므로 따로 할 일이 없습니다.
+
 한 단계가 실패해도 독립적인 나머지 단계는 계속 진행하고, 요약에 실패 항목을 모두 표시합니다. 모든 필수 항목이 정상일 때만 `Setup completed`, 하나라도 문제가 있으면 `Setup PARTIAL`로 끝납니다.
 
 실행 권한은 Git에 포함되어 있습니다. 필요할 때만 다음처럼 복구할 수 있습니다.
@@ -31,14 +45,41 @@ chmod +x setup.sh setup-apps.sh bootstrap.sh verify.sh update.sh cleanup.sh scri
 - Codex CLI (`npm install -g @openai/codex`)
 - Claude Code (`~/.local/bin`)
 - GitHub CLI `gh` (`~/.local/share/gh`, `~/.local/bin/gh`): 공식 릴리스(github.com/cli/cli)의 macOS zip을 받아 SHA-256 체크섬과 GitHub 서명(Team ID `VEKTX9H2N7`)을 확인한 뒤 설치
-- `~/.zshrc`의 Codyssey PATH 관리 블록
+- `~/.zshrc`의 Codyssey PATH 관리 블록 ([아래](#zshrc-path-관리-블록))
 - zsh inline autosuggestions (`~/.zsh/zsh-autosuggestions`) 및 기본 Tab completion
 - VS Code 확장 `anthropic.claude-code`, `openai.chatgpt`
 - Herdr CLI (`~/.local/bin/herdr`): 공식 설치기(`https://herdr.dev/install.sh`)가 Intel/Apple Silicon 바이너리를 골라 릴리스 manifest의 SHA-256 체크섬을 확인한 뒤 설치
 - Herdr 에이전트 스킬: Codex(`~/.agents/skills/herdr`)와 Claude Code(`~/.claude/skills/herdr`)에 글로벌 설치
 - 터미널 디자인 High Contrast: D2Coding 글꼴, Terminal.app 프로필 `catppuccin-mocha-hc`, Herdr 색상, Claude Code 사용자 테마 파일 ([아래](#터미널-디자인-high-contrast))
 
-`bootstrap.sh`는 단독으로 실행해도 됩니다. 필수 시스템 도구가 없다면 원인을 표시하고, 설치 가능한 나머지 단계는 계속 시도합니다. 새 터미널을 열면 `.zshrc` 설정이 자동으로 적용됩니다.
+`bootstrap.sh`는 단독으로 실행해도 됩니다. 필수 시스템 도구가 없다면 원인을 표시하고, 설치 가능한 나머지 단계는 계속 시도합니다. 새 터미널을 열면 `.zshrc` 설정이 자동으로 적용되고, 이미 열려 있는 터미널에서는 `source ~/.zshrc`를 실행해야 합니다.
+
+#### `.zshrc` PATH 관리 블록
+
+`scripts/setup-zsh-path.sh`가 아래 블록을 관리합니다. 마커만 보지 않고 **내용까지** 검사합니다.
+
+```zsh
+# >>> codyssey-dev-bootstrap >>>
+# Managed by codyssey-dev-bootstrap. Safe to source again (no duplicate PATH entries).
+export VOLTA_HOME="$HOME/.volta"
+path=("$HOME/.local/bin" "$VOLTA_HOME/bin" "${(@)${(@)path:#$HOME/.local/bin}:#$VOLTA_HOME/bin}")
+export PATH
+# <<< codyssey-dev-bootstrap <<<
+```
+
+| 상태 | 처리 |
+| --- | --- |
+| 블록이 위와 같음 | `[SKIP]`, 파일을 건드리지 않음 |
+| 블록 없음 | 파일 끝에 블록 추가 |
+| `~/.volta/bin` 또는 `~/.local/bin` 누락 (incomplete) | 같은 자리에서 블록 교체 |
+| 이전 형식 (outdated: `export PATH="...:$PATH"`, source할 때마다 중복) | 같은 자리에서 블록 교체 |
+| 손상 (damaged: 끝 마커 없음, 시작 마커 없는 끝 마커, 블록 중복, 블록 안의 다른 설정) | 짝 없는 마커 제거, 블록 하나로 합침 |
+
+- 변경이 필요할 때만, 바꾸기 전에 `~/.zshrc.codyssey-backup-<시각>`으로 백업합니다.
+- 새 내용을 먼저 임시 파일에 쓰고 내용까지 확인합니다. 임시 파일을 만들거나 쓰지 못하면 백업도 만들지 않고 `~/.zshrc`를 전혀 바꾸지 않은 채 실패로 끝납니다. `~/.zshrc`에 쓰다가 실패하면 백업에서 원본을 되돌립니다.
+- 블록 밖의 줄은 순서까지 그대로 둡니다. 블록 안에서 발견한 Codyssey 것이 아닌 줄은 지우지 않고 블록 바로 아래로 옮겨 보존합니다. 끝 마커가 없는 경우 시작 마커 뒤에 이어지는 Codyssey 줄까지만 블록으로 보고 그 뒤는 사용자 설정으로 둡니다.
+- `~/.zshrc`가 심볼릭 링크여도 링크를 유지한 채 대상 파일 내용만 갱신합니다.
+- 블록은 두 디렉터리를 PATH에서 먼저 지운 뒤 맨 앞에 다시 넣으므로, 반복 source나 다른 설정에서 같은 경로를 추가한 경우에도 Codyssey 블록 때문에 항목이 늘어나지 않습니다.
 
 ### 데스크톱 앱 (`setup-apps.sh`)
 
@@ -93,7 +134,7 @@ gh auth setup-git                                                # git HTTPS pus
 
 - **CLI와 GUI 앱의 차이**: `herdr` CLI는 지금 쓰는 터미널(Terminal, VS Code 터미널 등) 안에서 동작하는 단일 실행 파일입니다. `Herdr.app`은 같은 기능을 별도 데스크톱 창으로 감싼 GUI 앱입니다. 이 저장소는 **CLI만** 설치합니다.
 - **Intel Mac에서 CLI를 쓰는 이유**: 현재 Intel Mac용 공식 `Herdr.app` 완성 빌드가 제공되지 않습니다. CLI는 macOS x86_64·arm64 공식 바이너리가 모두 있으므로, 교육장 Mac의 CPU와 관계없이 같은 방식으로 씁니다.
-- **설치 방식**: 공식 설치 스크립트를 내려받아 `~/.local/bin`에 설치합니다. sudo·Homebrew는 쓰지 않고, PATH는 기존 Codyssey `.zshrc` 블록(`~/.local/bin`)을 그대로 사용합니다. 이미 `~/.local/bin/herdr`가 정상 실행되면 SKIP하며, Herdr 설치 단계는 설정과 세션(`~/.config/herdr`)을 건드리지 않습니다. 색상은 아래 터미널 디자인 단계가 `config.toml`의 테마 항목만 바꿉니다.
+- **설치 방식**: 공식 설치 스크립트를 내려받아 `~/.local/bin`에 설치합니다. sudo·Homebrew는 쓰지 않고, PATH는 Codyssey `.zshrc` 블록(`~/.local/bin`)을 사용합니다(설치 직후 같은 터미널에서는 `source ~/.zshrc` 필요). 이미 `~/.local/bin/herdr`가 정상 실행되면 SKIP하며, Herdr 설치 단계는 설정과 세션(`~/.config/herdr`)을 건드리지 않습니다. 색상은 아래 터미널 디자인 단계가 `config.toml`의 테마 항목만 바꿉니다.
 - **에이전트 스킬**: `npx --yes skills add herdrdev/herdr --skill herdr -g -a codex -a claude-code -y`로 `herdr` 스킬 하나만 추가합니다. 다른 스킬과 에이전트 설정은 바꾸지 않으며, 두 에이전트에 이미 있으면 SKIP합니다.
 
 Codex·Claude Code와 함께 사용하기:
@@ -166,6 +207,16 @@ herdr update          # 최신 버전으로 직접 업데이트
 
 OS/CPU, 핵심 도구와 버전, 실행 파일 경로, PATH, Herdr CLI·스킬, 터미널 디자인, 필수 VS Code 확장, 데스크톱 앱을 한눈에 보여 줍니다. 단독 실행 시 ChatGPT/Claude/Discord 데스크톱 앱은 선택 항목입니다. 없으면 `[OPTIONAL / MANUAL]`, 서명 검증에 실패하면 `[WARN]`으로 표시할 뿐 검증 실패로 처리하지 않습니다. `setup.sh`에서 실행할 때는 Claude·Discord가 필수 항목이 됩니다.
 
+PATH는 세 가지를 구분해서 보여 줍니다.
+
+| 구분 | 의미 | 실패로 처리 |
+| --- | --- | --- |
+| Executables (installer process PATH) | `scripts/common.sh`가 설치 스크립트 내부에만 추가한 PATH 기준. 도구가 설치되었는지 확인 | 예 |
+| New zsh | 환경변수를 비운 새 interactive login zsh(`zsh -l -i`)를 띄워 `~/.zshrc`만으로 volta·node·npm·codex·claude·gh·herdr를 찾고 `--version`이 종료 코드 0으로 끝나며 버전을 출력하는지 확인(출력이 있어도 종료 코드가 0이 아니면 FAIL). 설치 스크립트의 PATH를 상속하지 않으므로 새 터미널과 같은 결과 | 예 |
+| Current terminal | `setup.sh`/`verify.sh`를 실행한 터미널의 PATH. 스크립트가 바꿀 수 없으므로 `[ACTION]`이면 `source ~/.zshrc` 안내만 표시 | 아니요 |
+
+`installed at ~/.local/bin/herdr but not on a new zsh PATH`처럼 표시되면 파일은 설치되었지만 셸 설정이 경로를 등록하지 못한 상태입니다. `./setup.sh`(또는 `./bootstrap.sh`)를 다시 실행하면 PATH 블록을 복구합니다.
+
 ## 반복 사용
 
 ```bash
@@ -173,7 +224,7 @@ git pull
 ./setup.sh
 ```
 
-스크립트는 재실행해도 이미 맞는 도구와 앱을 건너뛰고, `.zshrc` 관리 블록을 중복 추가하지 않습니다. Node의 목표 major 버전은 [`versions.env`](versions.env)에서 관리합니다.
+스크립트는 재실행해도 이미 맞는 도구와 앱을 건너뛰고, `.zshrc` 관리 블록이 정상이면 건드리지 않습니다(누락·손상 시에만 백업 후 복구). Node의 목표 major 버전은 [`versions.env`](versions.env)에서 관리합니다.
 
 ### zsh 입력 보조
 
