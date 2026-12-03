@@ -47,7 +47,7 @@ setup_path >/dev/null
 check "block created" grep -Fqx "$ZPB_START" "$sandbox/.zshrc"
 check "no backup when there was no file" test "$(backups)" -eq 0
 check "herdr resolves to ~/.local/bin/herdr in new zsh" test "$(probe_tool herdr)" = "$sandbox/.local/bin/herdr"
-check "herdr --version runs in new zsh" zsh -c 'HOME="$1"; source "$2/scripts/zsh-path-block.sh"; zpb_fresh_probe | grep -Eq "^TOOL\|herdr\|[^|]+\|.+"' _ "$sandbox" "$ROOT"
+check "herdr --version runs in new zsh (exit 0 + output)" zsh -c 'HOME="$1"; source "$2/scripts/zsh-path-block.sh"; zpb_fresh_probe | grep -Eq "^TOOL\|herdr\|[^|]+\|0\|.+"' _ "$sandbox" "$ROOT"
 rm -rf "$sandbox"
 
 print -- "2. Existing block already correct"
@@ -116,6 +116,55 @@ out2="$(setup_path)"; out3="$(setup_path)"
 check "2nd and 3rd run SKIP" test "$(grep -c '^\[SKIP\]' <<< "$out2"$'\n'"$out3")" -eq 2
 check "file identical after 2nd/3rd run" test "$(sum "$sandbox/.zshrc")" = "$first"
 check "no extra backups" test "$(backups)" -eq "$nb"
+rm -rf "$sandbox"
+
+print -- "8. Temporary file cannot be written: ~/.zshrc is not changed"
+new_home
+mkdir -p "$sandbox/tmp"
+{ print -r -- "$user_lines"; print -r -- "$legacy_no_local"; } > "$sandbox/.zshrc"
+before="$(sum "$sandbox/.zshrc")"
+# File-size limit 0: mktemp can create the (empty) file, every write to it fails.
+out="$( (ulimit -f 0; HOME="$sandbox" TMPDIR="$sandbox/tmp" "$ROOT/scripts/setup-zsh-path.sh") 2>&1 )"; rc=$?
+check "exits with failure" test "$rc" -ne 0
+check "reports the temporary file write error" grep -q 'Could not write the temporary file' <<< "$out"
+check "~/.zshrc unchanged" test "$(sum "$sandbox/.zshrc")" = "$before"
+check "no backup made" test "$(backups)" -eq 0
+check "no temporary file left behind" test -z "$(print -l -- "$sandbox"/tmp/*(N))"
+out="$(HOME="$sandbox" TMPDIR="$sandbox/no-such-dir" "$ROOT/scripts/setup-zsh-path.sh" 2>&1)"; rc=$?
+check "temporary file cannot be created: fails, ~/.zshrc unchanged, no backup" \
+  test "$rc" -ne 0 -a "$(sum "$sandbox/.zshrc")" = "$before" -a "$(backups)" -eq 0
+rm -rf "$sandbox"
+
+print -- "9. ~/.zshrc itself cannot be written"
+new_home
+{ print -r -- "$user_lines"; print -r -- "$legacy_no_local"; } > "$sandbox/.zshrc"
+chmod 444 "$sandbox/.zshrc"
+before="$(sum "$sandbox/.zshrc")"
+out="$(setup_path 2>&1)"; rc=$?
+check "exits with failure and says it was not changed" test "$rc" -ne 0 -a -n "$(grep 'it was not changed' <<< "$out")"
+check "~/.zshrc unchanged" test "$(sum "$sandbox/.zshrc")" = "$before"
+check "no leftover backup" test "$(backups)" -eq 0
+chmod 644 "$sandbox/.zshrc"
+rm -rf "$sandbox"
+
+print -- "10. New-shell check uses the exit code of --version"
+new_home
+rm -f "$sandbox/.local/bin/gh" "$sandbox/.local/bin/claude" "$sandbox/.local/bin/herdr"
+print -rl -- '#!/bin/sh' 'echo "gh version 9.9.9"' 'exit 3' > "$sandbox/.local/bin/gh"         # output, but fails
+print -rl -- '#!/bin/sh' 'exit 0' > "$sandbox/.local/bin/claude"                             # succeeds, no output
+print -rl -- '#!/bin/sh' 'echo "herdr 0.0.0-test"' 'exit 0' > "$sandbox/.local/bin/herdr"     # works
+chmod +x "$sandbox/.local/bin/"{gh,claude,herdr}
+print -rl -- "$ZPB_START" "${ZPB_BODY[@]}" "$ZPB_END" > "$sandbox/.zshrc"
+p="$(probe)"
+tool_line() { awk -F'|' -v t="$1" '$1=="TOOL" && $2==t' <<< "$p"; }
+check "gh: probe records exit code 3" test "$(tool_line gh | cut -d'|' -f4)" = 3
+check "gh: output alone is not enough (not ok)" zsh -c 'source "$1/scripts/zsh-path-block.sh"; ! zpb_tool_ok 3 "gh version 9.9.9"' _ "$ROOT"
+check "claude: exit 0 without output is not ok" test "$(tool_line claude | cut -d'|' -f4,5)" = "0|"
+check "herdr: exit 0 with output is ok" test "$(tool_line herdr | cut -d'|' -f4,5)" = "0|herdr 0.0.0-test"
+v="$(HOME="$sandbox" CODYSSEY_SKIP_TERMINAL_THEME=1 "$ROOT/verify.sh" 2>&1 | sed -n '/^New zsh/,/^Current terminal/p')"
+check "verify.sh: gh FAIL with the exit code" grep -Eq "gh .*'--version' exited 3 +\[FAIL\]" <<< "$v"
+check "verify.sh: claude FAIL (no output)" grep -Eq "claude .*printed nothing +\[FAIL\]" <<< "$v"
+check "verify.sh: herdr OK" grep -Eq "herdr .*herdr 0.0.0-test +\[OK\]" <<< "$v"
 rm -rf "$sandbox"
 
 print -- ""

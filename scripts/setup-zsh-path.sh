@@ -31,30 +31,54 @@ if [[ "$ZPB_STATE" == ok ]]; then
   exit 0
 fi
 
+# A file-size limit should give a write error we can handle, not kill the script.
+trap '' XFSZ
+
+# 1) Write the new content to a temporary file and check it. Until this has
+#    succeeded, ~/.zshrc is not touched and no backup is made.
+temporary="$(mktemp "${TMPDIR:-/tmp}/codyssey-zshrc.XXXXXX")" || {
+  error "Could not create a temporary file in ${TMPDIR:-/tmp}; $zshrc was not changed."
+  exit 1
+}
+trap 'rm -f "$temporary"' EXIT
+expected="${(F)ZPB_OUT}"
+if ! print -rl -- "${ZPB_OUT[@]}" > "$temporary"; then
+  error "Could not write the temporary file $temporary; $zshrc was not changed."
+  exit 1
+fi
+if [[ "$(<"$temporary")" != "$expected" ]]; then
+  error "The temporary file $temporary does not hold the expected content (disk full?); $zshrc was not changed."
+  exit 1
+fi
+
+# 2) Back up the original.
 backup=""
 if [[ -e "$zshrc" ]]; then
   backup="$zshrc.codyssey-backup-$(date +%Y%m%d-%H%M%S)"
   [[ -e "$backup" ]] && backup="$backup-$$"
-  if ! cp -p "$zshrc" "$backup"; then
-    error "Could not back up $zshrc; not changed."
+  if ! cp -p "$zshrc" "$backup" || ! cmp -s "$zshrc" "$backup"; then
+    rm -f "$backup"
+    error "Could not back up $zshrc; it was not changed."
     exit 1
   fi
 fi
 
-temporary="$(mktemp "${TMPDIR:-/tmp}/codyssey-zshrc.XXXXXX")" || {
-  error "Could not prepare a temporary copy of $zshrc; not changed."
-  exit 1
-}
-print -rl -- "${ZPB_OUT[@]}" > "$temporary"
-
-# Write into the existing file (not mv) so a symlinked ~/.zshrc and its
-# permissions stay as they are.
-if ! cat "$temporary" > "$zshrc"; then
-  rm -f "$temporary"
-  error "Could not write $zshrc.${backup:+ The original is in $backup.}"
+# 3) Write into the existing file (not mv) so a symlinked ~/.zshrc and its
+#    permissions stay as they are. If that fails, put the original back.
+if ! cat "$temporary" > "$zshrc" || [[ "$(<"$zshrc")" != "$expected" ]]; then
+  if [[ -n "$backup" ]] && cmp -s "$backup" "$zshrc"; then
+    rm -f "$backup"   # nothing was written; no backup needed
+    error "Could not write $zshrc (permissions?); it was not changed."
+  elif [[ -n "$backup" ]] && cat "$backup" > "$zshrc" && cmp -s "$backup" "$zshrc"; then
+    error "Could not write $zshrc; the original was restored (copy kept in $backup)."
+  elif [[ -n "$backup" ]]; then
+    error "Could not write $zshrc and could not restore it; the original is in $backup."
+  else
+    [[ -L "$zshrc" ]] || rm -f "$zshrc"   # it did not exist before; drop the partial file
+    error "Could not write $zshrc."
+  fi
   exit 1
 fi
-rm -f "$temporary"
 
 zpb_plan "$zshrc"
 if [[ "$ZPB_STATE" != ok ]]; then

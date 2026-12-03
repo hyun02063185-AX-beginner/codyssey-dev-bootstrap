@@ -76,6 +76,7 @@ export PATH
 | 손상 (damaged: 끝 마커 없음, 시작 마커 없는 끝 마커, 블록 중복, 블록 안의 다른 설정) | 짝 없는 마커 제거, 블록 하나로 합침 |
 
 - 변경이 필요할 때만, 바꾸기 전에 `~/.zshrc.codyssey-backup-<시각>`으로 백업합니다.
+- 새 내용을 먼저 임시 파일에 쓰고 내용까지 확인합니다. 임시 파일을 만들거나 쓰지 못하면 백업도 만들지 않고 `~/.zshrc`를 전혀 바꾸지 않은 채 실패로 끝납니다. `~/.zshrc`에 쓰다가 실패하면 백업에서 원본을 되돌립니다.
 - 블록 밖의 줄은 순서까지 그대로 둡니다. 블록 안에서 발견한 Codyssey 것이 아닌 줄은 지우지 않고 블록 바로 아래로 옮겨 보존합니다. 끝 마커가 없는 경우 시작 마커 뒤에 이어지는 Codyssey 줄까지만 블록으로 보고 그 뒤는 사용자 설정으로 둡니다.
 - `~/.zshrc`가 심볼릭 링크여도 링크를 유지한 채 대상 파일 내용만 갱신합니다.
 - 블록은 두 디렉터리를 PATH에서 먼저 지운 뒤 맨 앞에 다시 넣으므로, 반복 source나 다른 설정에서 같은 경로를 추가한 경우에도 Codyssey 블록 때문에 항목이 늘어나지 않습니다.
@@ -211,7 +212,7 @@ PATH는 세 가지를 구분해서 보여 줍니다.
 | 구분 | 의미 | 실패로 처리 |
 | --- | --- | --- |
 | Executables (installer process PATH) | `scripts/common.sh`가 설치 스크립트 내부에만 추가한 PATH 기준. 도구가 설치되었는지 확인 | 예 |
-| New zsh | 환경변수를 비운 새 interactive login zsh(`zsh -l -i`)를 띄워 `~/.zshrc`만으로 volta·node·npm·codex·claude·gh·herdr를 찾고 `--version`이 실행되는지 확인. 설치 스크립트의 PATH를 상속하지 않으므로 새 터미널과 같은 결과 | 예 |
+| New zsh | 환경변수를 비운 새 interactive login zsh(`zsh -l -i`)를 띄워 `~/.zshrc`만으로 volta·node·npm·codex·claude·gh·herdr를 찾고 `--version`이 종료 코드 0으로 끝나며 버전을 출력하는지 확인(출력이 있어도 종료 코드가 0이 아니면 FAIL). 설치 스크립트의 PATH를 상속하지 않으므로 새 터미널과 같은 결과 | 예 |
 | Current terminal | `setup.sh`/`verify.sh`를 실행한 터미널의 PATH. 스크립트가 바꿀 수 없으므로 `[ACTION]`이면 `source ~/.zshrc` 안내만 표시 | 아니요 |
 
 `installed at ~/.local/bin/herdr but not on a new zsh PATH`처럼 표시되면 파일은 설치되었지만 셸 설정이 경로를 등록하지 못한 상태입니다. `./setup.sh`(또는 `./bootstrap.sh`)를 다시 실행하면 PATH 블록을 복구합니다.

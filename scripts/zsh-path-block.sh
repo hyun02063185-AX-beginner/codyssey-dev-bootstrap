@@ -133,14 +133,18 @@ zpb_plan() {
 # default PATH. Nothing from this process (or from common.sh) is inherited.
 # Output lines:
 #   PATH|<PATH of the new shell>
-#   TOOL|<name>|<resolved path or empty>|<first line of --version or empty>
+#   TOOL|<name>|<resolved path or empty>|<exit code of --version or empty>|<first line of its output>
+# A tool counts as working only when the exit code is 0 AND there is output.
 zpb_fresh_probe() {
   local code='
 print -r -- "PATH|$PATH"
 for t in '"${ZPB_TOOLS[*]}"'; do
-  p="$(whence -p "$t" 2>/dev/null)"; v=""
-  [[ -n "$p" ]] && v="$(command "$t" --version </dev/null 2>/dev/null | head -n 1)"
-  print -r -- "TOOL|$t|$p|$v"
+  p="$(whence -p "$t" 2>/dev/null)"; rc=""; v=""
+  if [[ -n "$p" ]]; then
+    out="$(command "$t" --version </dev/null 2>/dev/null)"; rc=$?
+    lines=("${(@f)out}"); v="$lines[1]"
+  fi
+  print -r -- "TOOL|$t|$p|$rc|$v"
 done'
   local -a runner
   # Guard against a ~/.zshrc that waits for input or starts a multiplexer.
@@ -151,6 +155,9 @@ done'
     PATH=/usr/bin:/bin:/usr/sbin:/sbin \
     /bin/zsh -l -i -c "$code" </dev/null 2>/dev/null | grep -E '^(PATH|TOOL)\|'
 }
+
+# zpb_tool_ok RC VERSION -> success when --version exited 0 and printed something
+zpb_tool_ok() { [[ "$1" == 0 && -n "$2" ]]; }
 
 # zpb_count_entry PATHVALUE DIR -> prints how many times DIR occurs in PATHVALUE
 zpb_count_entry() {

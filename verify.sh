@@ -79,13 +79,13 @@ elif [[ "$ZPB_STATE" == outdated ]]; then
 else
   report "~/.zshrc block" "$ZPB_STATE: ${ZPB_NOTES[1]} (run ./setup.sh)" "FAIL"
 fi
-typeset -A fresh_tool_path fresh_tool_version
+typeset -A fresh_tool_path fresh_tool_rc fresh_tool_version
 fresh_path=""
 fresh_output="$(zpb_fresh_probe)"
-while IFS='|' read -r kind name tool_path tool_version; do
+while IFS='|' read -r kind name tool_path tool_rc tool_version; do
   case "$kind" in
-    PATH) fresh_path="$name${tool_path:+|$tool_path}" ;;
-    TOOL) fresh_tool_path[$name]="$tool_path"; fresh_tool_version[$name]="$tool_version" ;;
+    PATH) fresh_path="$name" ;;
+    TOOL) fresh_tool_path[$name]="$tool_path"; fresh_tool_rc[$name]="$tool_rc"; fresh_tool_version[$name]="$tool_version" ;;
   esac
 done <<< "$fresh_output"
 if [[ -z "$fresh_path" ]]; then
@@ -103,10 +103,12 @@ else
   done
   for tool in $ZPB_TOOLS; do
     expected="$HOME/$ZPB_TOOL_DIR[$tool]/$tool"
-    if [[ -n "$fresh_tool_path[$tool]" && -n "$fresh_tool_version[$tool]" ]]; then
+    if [[ -n "$fresh_tool_path[$tool]" ]] && zpb_tool_ok "$fresh_tool_rc[$tool]" "$fresh_tool_version[$tool]"; then
       report "$tool" "${fresh_tool_path[$tool]/#$HOME/~}  $fresh_tool_version[$tool]" "OK"
+    elif [[ -n "$fresh_tool_path[$tool]" && "$fresh_tool_rc[$tool]" != 0 ]]; then
+      report "$tool" "${fresh_tool_path[$tool]/#$HOME/~} '--version' exited $fresh_tool_rc[$tool]" "FAIL"
     elif [[ -n "$fresh_tool_path[$tool]" ]]; then
-      report "$tool" "${fresh_tool_path[$tool]/#$HOME/~} found but '--version' failed" "FAIL"
+      report "$tool" "${fresh_tool_path[$tool]/#$HOME/~} '--version' printed nothing" "FAIL"
     elif [[ -x "$expected" ]]; then
       report "$tool" "installed at ${expected/#$HOME/~} but not on a new zsh PATH" "MISSING"
     else
