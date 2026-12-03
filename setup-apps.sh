@@ -4,9 +4,16 @@ SCRIPT_DIR="${0:A:h}"
 source "$SCRIPT_DIR/scripts/common.sh"
 source "$SCRIPT_DIR/scripts/apps-common.sh"
 
-# Claude and Discord are installed into ~/Applications. ChatGPT is only checked;
-# install it yourself from https://chatgpt.com/download/ if you want it.
-REQUIRED_APPS=(Claude Discord)
+# Claude, Discord and Ghostty are installed into ~/Applications. Ghostty is the
+# pinned release in versions.env (DMG SHA-256 checked); its auto-update is
+# turned off by the terminal design step (auto-update = off in its config).
+# ChatGPT is only checked; install it yourself from https://chatgpt.com/download/.
+REQUIRED_APPS=(Claude Discord Ghostty)
+# Tests only: a subset of REQUIRED_APPS (names outside it are ignored).
+if [[ -n "${CODYSSEY_APPS:-}" ]]; then
+  only_apps=(${=CODYSSEY_APPS})
+  REQUIRED_APPS=(${REQUIRED_APPS:*only_apps})
+fi
 
 print -- "=== Codyssey Desktop Apps ==="
 print -- "Installs into $USER_APPS_DIR only. Never uses sudo, never modifies $SYSTEM_APPS_DIR."

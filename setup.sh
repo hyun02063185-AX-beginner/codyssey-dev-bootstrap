@@ -46,7 +46,7 @@ step "3 — Desktop apps (setup-apps.sh)"
 CODYSSEY_RESULTS_FILE="$results_file" "$SCRIPT_DIR/setup-apps.sh" && step_status[apps]=OK || step_status[apps]=FAIL
 
 step "4 — Verification (verify.sh)"
-CODYSSEY_REQUIRED_APPS="Claude Discord" "$SCRIPT_DIR/verify.sh" && step_status[verify]=OK || step_status[verify]=FAIL
+CODYSSEY_REQUIRED_APPS="Claude Discord Ghostty" "$SCRIPT_DIR/verify.sh" && step_status[verify]=OK || step_status[verify]=FAIL
 
 print -- "\n"
 rule
@@ -90,6 +90,19 @@ print -- "      herdr --version"
 print -- ""
 print -- "  New terminal windows load ~/.zshrc by themselves. Running Herdr"
 print -- "  sessions and agents are not affected."
+
+print -- ""
+print -- "Start working: Ghostty + Herdr"
+print -- "  1. Open Ghostty from Finder ($USER_APPS_DIR/Ghostty.app), Spotlight"
+print -- "     (Cmd+Space, type Ghostty) or the Dock. Do not start it from a Herdr pane:"
+print -- "     its windows would inherit the pane, and herdr stops with \"nested herdr\"."
+print -- "  2. In Ghostty:       herdr          (starts Herdr, or attaches to the running session)"
+print -- "  3. In a Herdr pane:  claude   or   codex"
+print -- "  4. Herdr keys: Ctrl+b then v (split), c (new tab), q (detach: agents keep running)."
+print -- "     Agent Usage: Ctrl+Shift+U (limits pane), Ctrl+Shift+M (refresh meters)."
+print -- "  5. \"nested herdr is disabled\" in a Ghostty window: quit Ghostty (Cmd+Q) and open"
+print -- "     it from Finder/Spotlight; for a window already open: ./scripts/herdr-standalone.sh"
+print -- "  Guide: $SCRIPT_DIR/docs/herdr-usage-guide.md"
 
 print -- ""
 rule

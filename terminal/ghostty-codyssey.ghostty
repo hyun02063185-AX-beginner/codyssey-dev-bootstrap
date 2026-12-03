@@ -1,0 +1,28 @@
+# Codyssey Neon Contrast — Ghostty config (approved 2026-12-03 on the classroom Mac).
+# Copied from the applied ~/.config/ghostty/config.ghostty. Installed by
+# scripts/setup-terminal-theme.sh, which manages only these keys and keeps
+# every other line of the user's Ghostty config.
+# Base palette: Catppuccin Mocha (bundled with Ghostty), with the approved High Contrast overrides.
+theme = Catppuccin Mocha
+
+font-family = D2Coding
+font-size = 15
+
+background = #1E1E2E
+foreground = #F5F5FA
+bold-color = #FFFFFF
+palette = 7=#BFC5D8
+palette = 8=#A6ADBB
+palette = 15=#FFFFFF
+
+# No transparency; keep contrast.
+background-opacity = 1
+minimum-contrast = 1
+
+# Minimal window padding.
+window-padding-x = 2
+window-padding-y = 2
+window-padding-color = background
+
+# Auto-update off: the bootstrap pins the verified release (versions.env).
+auto-update = off

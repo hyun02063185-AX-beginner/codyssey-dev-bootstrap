@@ -14,31 +14,42 @@ APP_CACHE_DIR="${CODYSSEY_CACHE_DIR:-$HOME/Library/Caches/codyssey-dev-bootstrap
 
 # Expected signing identity per app. Team IDs were read from apps signed by each
 # developer (codesign -dv); an app that does not match is never installed.
-typeset -gA APP_BUNDLE_IDS APP_TEAM_ID APP_DOWNLOAD_URL APP_DOWNLOAD_PAGE APP_DOWNLOAD_HOSTS
+typeset -gA APP_BUNDLE_IDS APP_TEAM_ID APP_DOWNLOAD_URL APP_DOWNLOAD_PAGE APP_DOWNLOAD_HOSTS APP_DMG_SHA256
 APP_BUNDLE_IDS=(
   ChatGPT "com.openai.codex com.openai.chat"
   Claude  "com.anthropic.claudefordesktop"
   Discord "com.hnc.Discord"
+  Ghostty "com.mitchellh.ghostty"
 )
 APP_TEAM_ID=(
   ChatGPT 2DC432GLL2   # OpenAI OpCo, LLC
   Claude  Q6L2SF6YDW   # Anthropic PBC
   Discord 53Q6R32WPB   # Discord, Inc.
+  Ghostty 24VZTF6M5V   # Mitchell Hashimoto (Ghostty)
 )
-# Official entry points from each download page. Both serve a universal DMG.
+# Official entry points from each download page. All serve a universal DMG.
+# Ghostty is the pinned release from versions.env (not "latest").
 APP_DOWNLOAD_URL=(
   Claude  "https://claude.ai/api/desktop/darwin/universal/dmg/latest/redirect"
   Discord "https://discord.com/api/download/stable?platform=osx"
+  Ghostty "${GHOSTTY_DMG_URL:-https://release.files.ghostty.org/1.4.0/Ghostty.dmg}"
 )
 APP_DOWNLOAD_PAGE=(
   ChatGPT "https://chatgpt.com/download/"
   Claude  "https://claude.com/download"
   Discord "https://discord.com/download"
+  Ghostty "https://ghostty.org/download"
 )
 # Hosts a scripted download may finally land on after redirects.
 APP_DOWNLOAD_HOSTS=(
   Claude  "claude.ai *.claude.ai claude.com *.claude.com *.anthropic.com"
   Discord "discord.com *.discord.com *.discordapp.net *.discordapp.com"
+  Ghostty "release.files.ghostty.org"
+)
+# Pinned DMG checksums (scripted download only). A DMG the user downloaded into
+# ~/Downloads is not pinned; the app inside it is still fully verified.
+APP_DMG_SHA256=(
+  Ghostty "${GHOSTTY_DMG_SHA256:-3a02075dbd24318d778426af41dee5507d53ecc4578ede96912ec9ce6d18d3e8}"
 )
 
 # Print the first existing bundle: ~/Applications first, then /Applications.
@@ -98,7 +109,8 @@ app_running() {
 }
 
 # Download the official DMG into $2. Fails unless the final URL is an expected
-# host and the file is a disk image. The app signature is checked separately.
+# host, the file is a disk image and, when the app has a pinned checksum, its
+# SHA-256 matches. The app signature is checked separately.
 download_app_dmg() {
   local name="$1" destination="$2" final_url host pattern
   final_url="$(curl -fL --proto '=https' --retry 2 --connect-timeout 15 --max-time 1800 \
@@ -110,12 +122,18 @@ download_app_dmg() {
   host="${${final_url#https://}%%/*}"
   for pattern in ${=APP_DOWNLOAD_HOSTS[$name]}; do
     if [[ "$host" == ${~pattern} ]]; then
-      if hdiutil imageinfo "$destination" >/dev/null 2>&1; then
-        return 0
+      if ! hdiutil imageinfo "$destination" >/dev/null 2>&1; then
+        rm -f "$destination"
+        REPLY="downloaded file is not a disk image"
+        return 1
       fi
-      rm -f "$destination"
-      REPLY="downloaded file is not a disk image"
-      return 1
+      if [[ -n "${APP_DMG_SHA256[$name]:-}" ]] &&
+         [[ "$(shasum -a 256 "$destination" 2>/dev/null | awk '{print $1}')" != "${APP_DMG_SHA256[$name]}" ]]; then
+        rm -f "$destination"
+        REPLY="downloaded DMG does not match the pinned SHA-256"
+        return 1
+      fi
+      return 0
     fi
   done
   rm -f "$destination"

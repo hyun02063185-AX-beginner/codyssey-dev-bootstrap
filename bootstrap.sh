@@ -44,9 +44,10 @@ run_step "Herdr agent skill" "$SCRIPT_DIR/scripts/setup-herdr-skill.sh"
 # restarts Herdr. CODYSSEY_SKIP_HERDR_USAGE=1 skips it.
 run_step "Herdr Agent Usage" "$SCRIPT_DIR/scripts/install-herdr-agent-usage.sh"
 
-# Terminal design (D2Coding, Terminal.app profile, Herdr colors, Claude theme file).
+# Terminal design (Neon Contrast; CODYSSEY_TERMINAL_THEME=high-contrast for the other): D2Coding,
+# Terminal.app profile, Ghostty config, Herdr colors, Claude Code and Codex themes.
 # Changes only what differs; CODYSSEY_SKIP_TERMINAL_THEME=1 skips it.
-run_step "Terminal design (High Contrast)" "$SCRIPT_DIR/scripts/setup-terminal-theme.sh"
+run_step "Terminal design" "$SCRIPT_DIR/scripts/setup-terminal-theme.sh"
 
 # Sign-in is optional and never counted as a failure.
 print -- "\n--- GitHub sign-in ---"

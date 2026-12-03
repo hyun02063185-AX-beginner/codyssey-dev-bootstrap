@@ -1,0 +1,28 @@
+{
+  "name": "Codyssey Neon Contrast",
+  "base": "dark",
+  "overrides": {
+    "claude": "#FF9838",
+    "claudeShimmer": "#FFB870",
+    "text": "#F5F5FA",
+    "inactive": "#D5DAED",
+    "subtle": "#919AB5",
+    "suggestion": "#C77DFF",
+    "permission": "#C77DFF",
+    "permissionShimmer": "#DDA9FF",
+    "promptBorder": "#C77DFF",
+    "promptBorderShimmer": "#DDA9FF",
+    "bashBorder": "#00F5D4",
+    "planMode": "#38BDF8",
+    "autoAccept": "#C77DFF",
+    "remember": "#00F5D4",
+    "ide": "#38BDF8",
+    "success": "#50FA7B",
+    "error": "#FF5277",
+    "warning": "#FFE34D",
+    "warningShimmer": "#FFF09A",
+    "briefLabelClaude": "#FF9838",
+    "briefLabelYou": "#C77DFF",
+    "rate_limit_fill": "#00F5D4"
+  }
+}

@@ -14,8 +14,8 @@ cd codyssey-dev-bootstrap
 
 1. **시스템 확인**: macOS, CPU(Intel/Apple Silicon), zsh/HOME, Git·curl·VS Code CLI, `hdiutil`·`codesign` 등 macOS 기본 도구, `~/Applications` 쓰기 권한, 네트워크
 2. **개발환경** (`bootstrap.sh`)
-3. **데스크톱 앱** (`setup-apps.sh`): Claude Desktop, Discord Desktop
-4. **최종 검증** (`verify.sh`): 개발환경 + Claude·Discord는 필수, ChatGPT는 선택 항목
+3. **데스크톱 앱** (`setup-apps.sh`): Claude Desktop, Discord Desktop, Ghostty 터미널
+4. **최종 검증** (`verify.sh`): 개발환경 + Claude·Discord·Ghostty는 필수, ChatGPT는 선택 항목
 
 ### 설치 후 현재 터미널에 PATH 적용 (중요)
 
@@ -30,6 +30,18 @@ herdr --version
 - 스크립트는 자기 자신의 프로세스 안에서만 PATH를 바꿀 수 있고, **스크립트를 실행한 부모 터미널의 PATH는 바꿀 수 없습니다.** 그래서 설치가 정상이어도 같은 터미널에서 바로 `herdr`를 입력하면 `command not found`가 날 수 있습니다. 설치 누락이 아니라 셸 설정을 아직 읽지 않은 상태입니다.
 - `source ~/.zshrc`는 현재 터미널이 `~/.zshrc`를 다시 읽게 합니다. 터미널을 닫거나 재시작할 필요가 없고, 실행 중인 Herdr 세션·에이전트에도 영향이 없습니다. Codyssey PATH 블록은 여러 번 source해도 PATH 항목이 중복되지 않습니다.
 - 새로 여는 터미널 창은 `~/.zshrc`를 자동으로 읽으므로 따로 할 일이 없습니다.
+
+### 설치 완료 후 사용 순서
+
+1. **Ghostty 실행:** Spotlight(`Cmd+Space` → `Ghostty`), Finder(`~/Applications/Ghostty.app`) 또는 Dock에서 엽니다. **Herdr pane 안에서 `open -a Ghostty`로 열지 않습니다**(nested herdr 오류의 원인).
+2. **Herdr 시작:** Ghostty 창에서 `herdr`. 이미 실행 중인 세션이 있으면 그 세션에 다시 연결됩니다.
+3. **에이전트 실행:** Herdr pane에서 `claude` 또는 `codex`. 나란히 쓰려면 `Ctrl+b` → `v`로 pane을 나눕니다.
+4. **사용량:** `Ctrl+Shift+U`(한도 패널), `Ctrl+Shift+M`(새로고침). 로그인 후 한 번 대화해야 값이 생깁니다.
+5. **잠시 떠날 때:** `Ctrl+b` → `q`(detach)나 창 닫기는 작업을 유지합니다. **공용 Mac을 떠날 때**는 `herdr server stop`으로 모두 종료합니다.
+
+`herdr`가 `nested herdr is disabled by default`로 멈추면 Ghostty를 `Cmd+Q`로 완전히 종료한 뒤 Finder/Spotlight로 다시 엽니다. 지금 열린 창에서만 해결하려면 `./scripts/herdr-standalone.sh`를 씁니다.
+
+pane·tab·workspace 조작, 글꼴 확대·전체 화면, 세션 유지와 종료, 테마 변경·복원, 교육장 PC 정리는 상세 가이드 **[docs/herdr-usage-guide.md](docs/herdr-usage-guide.md)** 에 있습니다.
 
 한 단계가 실패해도 독립적인 나머지 단계는 계속 진행하고, 요약에 실패 항목을 모두 표시합니다. 모든 필수 항목이 정상일 때만 `Setup completed`, 하나라도 문제가 있으면 `Setup PARTIAL`로 끝납니다.
 
@@ -51,7 +63,7 @@ chmod +x setup.sh setup-apps.sh bootstrap.sh verify.sh update.sh cleanup.sh scri
 - Herdr CLI (`~/.local/bin/herdr`): 공식 설치기(`https://herdr.dev/install.sh`)가 Intel/Apple Silicon 바이너리를 골라 릴리스 manifest의 SHA-256 체크섬을 확인한 뒤 설치
 - Herdr 에이전트 스킬: Codex(`~/.agents/skills/herdr`)와 Claude Code(`~/.claude/skills/herdr`)에 글로벌 설치
 - Herdr Agent Usage 플러그인(`usagebar` v0.5.26): 사이드바 사용량·컨텍스트 표시, 사용량 패널·새로고침 단축키 ([아래](#herdr-agent-usage-사용량-표시))
-- 터미널 디자인 High Contrast: D2Coding 글꼴, Terminal.app 프로필 `catppuccin-mocha-hc`, Herdr 색상, Claude Code 사용자 테마 파일 ([아래](#터미널-디자인-high-contrast))
+- 터미널 디자인 Neon Contrast(기본, High Contrast 선택 가능): D2Coding 글꼴, Terminal.app 프로필, Ghostty 설정, Herdr 색상·에이전트별 색, Claude Code·Codex 테마 ([아래](#터미널-디자인-neon-contrast--high-contrast))
 
 `bootstrap.sh`는 단독으로 실행해도 됩니다. 필수 시스템 도구가 없다면 원인을 표시하고, 설치 가능한 나머지 단계는 계속 시도합니다. 새 터미널을 열면 `.zshrc` 설정이 자동으로 적용되고, 이미 열려 있는 터미널에서는 `source ~/.zshrc`를 실행해야 합니다.
 
@@ -88,11 +100,14 @@ export PATH
 | --- | --- | --- |
 | Claude Desktop | 자동 설치 (공식 DMG) | `~/Applications/Claude.app` |
 | Discord Desktop | 자동 설치 (공식 DMG) | `~/Applications/Discord.app` |
+| Ghostty 1.4.0 | 자동 설치 (공식 DMG, 버전·SHA-256 고정) | `~/Applications/Ghostty.app` |
 | ChatGPT Desktop | 설치 여부만 확인 (직접 설치) | `~/Applications/ChatGPT.app` 권장 |
+
+- **Ghostty:** [`versions.env`](versions.env)에 고정한 공식 릴리스 `https://release.files.ghostty.org/1.4.0/Ghostty.dmg`만 받습니다. 최종 다운로드 호스트가 `release.files.ghostty.org`인지, DMG의 SHA-256이 고정값과 같은지 확인한 뒤 앱을 검사합니다(번들 ID `com.mitchellh.ghostty`, 개발사 Team ID `24VZTF6M5V`, Apple 공증·Gatekeeper, CPU 아키텍처). 이미 정상 서명된 Ghostty가 있으면 버전과 관계없이 SKIP합니다. 자동 업데이트는 디자인 단계가 Ghostty 설정에 `auto-update = off`로 끕니다. 새 버전은 이 저장소에서 검증한 뒤 `versions.env`를 바꿔 반영합니다.
 
 - 앱은 `~/Applications`에만 설치합니다. sudo, Homebrew를 쓰지 않고 관리자 소유인 `/Applications`는 절대 변경하지 않습니다.
 - **기존 설치 SKIP**: `~/Applications` 또는 `/Applications`에 정상 앱이 있으면 그대로 두고 건너뜁니다. 이미 설치된 앱을 업데이트하지 않으며, 앱 설정·로그인 상태(`~/Library` 아래)는 건드리지 않습니다.
-- **서명 검증**: 설치 전과 설치 후 모두 번들 ID, `codesign` 서명, 개발사 Team ID(Anthropic `Q6L2SF6YDW`, Discord `53Q6R32WPB`, OpenAI `2DC432GLL2`), Gatekeeper(`spctl`) 승인, CPU 아키텍처를 확인합니다. 하나라도 맞지 않으면 설치하지 않습니다. 격리 속성(`xattr`)을 제거하거나 Gatekeeper를 우회하지 않습니다.
+- **서명 검증**: 설치 전과 설치 후 모두 번들 ID, `codesign` 서명, 개발사 Team ID(Anthropic `Q6L2SF6YDW`, Discord `53Q6R32WPB`, Ghostty `24VZTF6M5V`, OpenAI `2DC432GLL2`), Gatekeeper(`spctl`) 승인, CPU 아키텍처를 확인합니다. 하나라도 맞지 않으면 설치하지 않습니다. 격리 속성(`xattr`)을 제거하거나 Gatekeeper를 우회하지 않습니다.
 - 다운로드는 각 공식 다운로드 진입점만 사용하고, 임시 파일은 `~/Library/Caches/codyssey-dev-bootstrap`에 두었다가 끝나면 삭제합니다.
 - `~/Applications`의 앱이 손상(서명 불일치)된 경우에만 새 앱을 먼저 검증한 뒤 교체하고, 기존 번들은 `~/Applications/.<앱>.app.codyssey-backup-<시각>`으로 보존합니다. 앱이 실행 중이면 강제 종료하지 않고 교체를 중단합니다. `/Applications`의 앱은 문제가 있어도 보고만 합니다.
 
@@ -133,7 +148,7 @@ gh auth setup-git                                                # git HTTPS pus
 
 [Herdr](https://herdr.dev)는 여러 코딩 에이전트를 workspace·tab·pane으로 나눠 실행하고, 터미널을 닫아도 세션을 유지하는 터미널 멀티플렉서입니다.
 
-- **CLI와 GUI 앱의 차이**: `herdr` CLI는 지금 쓰는 터미널(Terminal, VS Code 터미널 등) 안에서 동작하는 단일 실행 파일입니다. `Herdr.app`은 같은 기능을 별도 데스크톱 창으로 감싼 GUI 앱입니다. 이 저장소는 **CLI만** 설치합니다.
+- **CLI와 GUI 앱의 차이**: `herdr` CLI는 지금 쓰는 터미널(Ghostty, Terminal, VS Code 터미널 등) 안에서 동작하는 단일 실행 파일입니다. `Herdr.app`은 같은 기능을 별도 데스크톱 창으로 감싼 GUI 앱입니다. 이 저장소는 **CLI만** 설치합니다.
 - **Intel Mac에서 CLI를 쓰는 이유**: 현재 Intel Mac용 공식 `Herdr.app` 완성 빌드가 제공되지 않습니다. CLI는 macOS x86_64·arm64 공식 바이너리가 모두 있으므로, 교육장 Mac의 CPU와 관계없이 같은 방식으로 씁니다.
 - **설치 방식**: 공식 설치 스크립트를 내려받아 `~/.local/bin`에 설치합니다. sudo·Homebrew는 쓰지 않고, PATH는 Codyssey `.zshrc` 블록(`~/.local/bin`)을 사용합니다(설치 직후 같은 터미널에서는 `source ~/.zshrc` 필요). 이미 `~/.local/bin/herdr`가 정상 실행되면 SKIP하며, Herdr 설치 단계는 설정과 세션(`~/.config/herdr`)을 건드리지 않습니다. 색상은 아래 터미널 디자인 단계가 `config.toml`의 테마 항목만 바꿉니다.
 - **에이전트 스킬**: `npx --yes skills add herdrdev/herdr --skill herdr -g -a codex -a claude-code -y`로 `herdr` 스킬 하나만 추가합니다. 다른 스킬과 에이전트 설정은 바꾸지 않으며, 두 에이전트에 이미 있으면 SKIP합니다.
@@ -144,6 +159,8 @@ Codex·Claude Code와 함께 사용하기:
 herdr                 # Herdr 세션 시작(이미 실행 중이면 다시 연결)
 # Herdr pane 안에서 codex 또는 claude 실행
 ```
+
+교육장 기본 터미널은 Ghostty입니다. 실행 순서, 단축키, 세션 유지·종료, nested herdr 오류 해결은 [docs/herdr-usage-guide.md](docs/herdr-usage-guide.md)를 봅니다.
 
 Herdr pane 안에서 실행한 Codex·Claude Code는 `HERDR_ENV=1` 환경에서 Herdr 스킬을 쓸 수 있습니다. 에이전트에게 "Herdr로 옆 pane에서 테스트를 실행해 줘"처럼 Herdr를 명시해 요청하면 pane·tab·다른 에이전트를 제어합니다. Herdr를 언급하지 않으면 스킬을 쓰지 않습니다.
 
@@ -206,6 +223,7 @@ CODYSSEY_HERDR_USAGE_PARTS="config" ./scripts/install-herdr-agent-usage.sh   # �
 - 단축키가 다른 명령에 이미 쓰이고 있으면 덮어쓰지 않고 `[WARN]`과 함께 그 동작만 등록하지 않습니다. 원하는 빈 키로 `[[keys.command]]` 블록(`type = "plugin_action"`, `command = "usagebar.open-limits"`)을 직접 추가한 뒤 `herdr config check`, `herdr server reload-config`를 실행하세요. 같은 명령을 다른 키로 이미 등록했다면 그대로 둡니다.
 - `[ui.sidebar.agents]`가 이미 있으면 새 표를 추가하지 않고, 기존 행·주석·색상(inline table)을 그대로 둔 채 `agent`가 있는 행에 `"$limit"`을, 그 다음 행으로 `["$context"]`를 추가합니다. `$limit_high`처럼 같은 종류의 항목이 이미 있으면 추가하지 않습니다. Claude·Codex의 `rows_by_agent`에도 같은 규칙을 적용하고, 다른 에이전트 설정은 건드리지 않습니다.
 - 사이드바를 dotted key(`sidebar.agents.rows = ...`)나 inline table로 작성했거나, 현재 config가 `herdr config check`를 통과하지 못하면 config를 바꾸지 않고 안내만 합니다.
+- 행 안의 색상 토큰(`{ token = "agent", bold = true, rules = [{ equals = "claude", fg = "#FF9838" }, ...] }`처럼 안에 배열·표를 가진 inline table)도 읽습니다. 이전에는 이런 행을 해석하지 못해 `./verify.sh`가 Neon Contrast 사이드바를 `[WARN] custom layout not checked`로 잘못 표시했으나, 이제 ``·``를 확인해 `[OK]`로 표시합니다.
 
 **백업과 복구**
 
@@ -226,34 +244,41 @@ herdr plugin uninstall usagebar                          # 플러그인 자체 �
 3. Claude의 5시간/7일 한도는 Claude Code statusLine 연동이 있어야 표시됩니다. 이 저장소는 statusLine을 바꾸지 않으므로, 필요하면 패널 안내(`usagebar.setup` 출력)에 따라 직접 설정합니다. 컨텍스트 사용량은 연동 없이도 표시됩니다.
 4. 플러그인 실행 기록: `herdr plugin log list --plugin usagebar --limit 5`
 
-### 터미널 디자인 (High Contrast)
+### 터미널 디자인 (Neon Contrast / High Contrast)
 
-교육장 Mac에서 승인한 터미널 디자인(2026-12-02)을 그대로 복원합니다. `bootstrap.sh`가 Herdr Agent Usage 다음 단계로 `scripts/setup-terminal-theme.sh`를 실행합니다. 값의 원본은 실제 적용된 설정에서 가져온 [`terminal/`](terminal) 폴더 파일입니다.
+교육장 Mac에서 승인한 터미널 디자인을 그대로 복원합니다. 기본은 **Neon Contrast**(2026-12-03 승인)이고, 이전 **High Contrast**(2026-12-02 승인)도 그대로 선택할 수 있습니다. `bootstrap.sh`가 Herdr Agent Usage 다음 단계로 `scripts/setup-terminal-theme.sh`를 실행합니다. 값의 원본은 실제 적용된 설정에서 복사한 [`terminal/`](terminal) 폴더 파일입니다(`neon-contrast.env`, `high-contrast.env`, `ghostty-codyssey.ghostty`, Claude 테마 JSON, Terminal 프로필).
 
-| 항목 | 내용 |
-| --- | --- |
-| 글꼴 | D2Coding 1.4.0 Regular·Bold → `~/Library/Fonts`. 네이버 공식 릴리스 zip을 받아 [`versions.env`](versions.env)에 고정한 SHA-256(zip·글꼴 파일)을 확인한 뒤 설치. 글꼴 파일은 저장소에 넣지 않음 |
-| Terminal.app | 프로필 `catppuccin-mocha-hc`([`terminal/catppuccin-mocha-hc.terminal`](terminal/catppuccin-mocha-hc.terminal), Catppuccin Mocha 기반·MIT): D2Coding 15pt, 배경 `#1E1E2E` 불투명, 기본 글씨 `#F5F5FA`, 굵은 글씨 `#FFFFFF`, ANSI white `#BFC5D8`, bright black `#A6ADBB`, bright white `#FFFFFF`, 나머지 상태 색은 Catppuccin 그대로. 기본·시작 프로필로 지정. 기존 프로필은 지우지 않음 |
-| Herdr | `~/.config/herdr/config.toml`의 `[theme] name = "catppuccin"`과 `[theme.custom]` 5개(`text`·`subtext0`·`overlay1`·`overlay0`·`surface_dim`)만 설정. 다른 설정은 그대로 두고, `herdr config check` 통과 후에만 저장, 실행 중인 서버는 `herdr server reload-config`로 반영(pane·에이전트 유지) |
-| Claude Code | 사용자 테마 파일 `~/.claude/themes/codyssey-hc.json`("Codyssey High Contrast": dark 기반, 보조 글씨 `#BFC5D8`)만 설치. **선택은 자동화하지 않음** — Claude Code에서 `/theme` → "Codyssey High Contrast"(또는 터미널 색을 따르는 `dark-ansi`). 테마 폴더를 처음 만든 경우 다음 Claude Code 실행부터 목록에 보임 |
-| Codex | 공식 색상 설정이 없어 변경하지 않음(터미널 색을 따름) |
+**시각 승인 기록 (Neon Contrast):** 2026-12-03, Owner가 교육장 Mac의 Ghostty 1.4.0에서 Herdr 0.9.5를 실제로 실행한 화면(Ghostty 설정, Herdr 15색과 에이전트별 이름 색, Claude Code "Codyssey Neon Contrast", Codex `dracula`)을 확인하고 네온 디자인과 Ghostty 사용을 승인했습니다. 저장소 값은 그 화면의 설정 파일(`~/.config/ghostty/config.ghostty`, `~/.config/herdr/config.toml`, `~/.claude/themes/codyssey-neon.json`, `~/.codex/config.toml`)에서 복사했습니다. 화면 캡처는 저장소에 포함하지 않았습니다.
 
-- **반복 실행:** 이미 맞는 항목은 `[SKIP]`, 다른 항목만 고칩니다. 프로필이 이미 있으면 글꼴·기본/굵은 글씨·배경색은 그 자리에서 고치고, ANSI 색이 다르면(실행 중에는 안전하게 바꿀 수 없음) 프로필을 지우고 다시 실행하라고 안내합니다.
-- **적용 확인:** Terminal 설정은 바꾼 뒤 환경설정에서 실제 값을 다시 읽어 확인합니다. 다시 읽은 값이 다르면 `[MANUAL REQUIRED]`와 필요한 조치를 표시하고 이 단계는 실패(rc 1)로 끝나므로, `setup.sh`도 `Setup PARTIAL`이 됩니다. 조치 후 다시 실행하면 됩니다. "가져오기 창 닫기" 같은 안내는 `Notes`로만 표시하며 실패로 세지 않습니다.
+| 항목 | Neon Contrast (기본) | High Contrast |
+| --- | --- | --- |
+| 글꼴 | D2Coding 1.4.0 Regular·Bold → `~/Library/Fonts`. 네이버 공식 릴리스 zip을 받아 [`versions.env`](versions.env)의 SHA-256(zip·글꼴 파일)을 확인한 뒤 설치. 글꼴 파일은 저장소에 넣지 않음 | 같음 |
+| Ghostty | `~/.config/ghostty/config.ghostty`: `theme = Catppuccin Mocha`, D2Coding 15pt, 배경 `#1E1E2E`·글씨 `#F5F5FA`·굵은 글씨 `#FFFFFF`, 고대비 ANSI(`palette` 7=`#BFC5D8`, 8=`#A6ADBB`, 15=`#FFFFFF`), 불투명(`background-opacity = 1`, `minimum-contrast = 1`), 여백 2px(`window-padding-x/y = 2`, `window-padding-color = background`), `auto-update = off` | 같음 |
+| Terminal.app | 프로필 `catppuccin-mocha-hc`([`terminal/catppuccin-mocha-hc.terminal`](terminal/catppuccin-mocha-hc.terminal), Catppuccin Mocha 기반·MIT): D2Coding 15pt, Ghostty와 같은 색. 기본·시작 프로필로 지정. 기존 프로필은 지우지 않음 | 같음 |
+| Herdr 색 | `[theme] name = "catppuccin"` + `[theme.custom]` 15개: `accent`·`mauve` `#C77DFF`, `active_row_bg` `#2A2440`, `selection_bg` `#3B2D5E`, `text` `#F5F5FA`, `subtext0` `#D5DAED`, `overlay1` `#BFC5D8`, `overlay0` `#A6ADBB`, `surface_dim` `#919AB5`, `green` `#50FA7B`, `yellow` `#FFE34D`, `red` `#FF5277`, `blue` `#38BDF8`, `teal` `#00F5D4`, `peach` `#FF9838` | `[theme.custom]` 5개(`text` `#F5F5FA`, `subtext0` `#BFC5D8`, `overlay1` `#A6ADBB`, `overlay0`·`surface_dim` `#919AB5`) |
+| Herdr 에이전트 색 | 사이드바 `[ui.sidebar.agents] rows`의 `"agent"`를 `{ token = "agent", bold = true, rules = [claude → #FF9838, codex → #38BDF8] }`로 바꿈. Agent Usage의 `"$limit"`·`"$context"`는 그대로 | 기본 `"agent"` |
+| Claude Code | 테마 파일 `~/.claude/themes/codyssey-neon.json`("Codyssey Neon Contrast") 설치 후 선택 | `codyssey-hc.json`("Codyssey High Contrast") 설치 후 선택 |
+| Codex | `~/.codex/config.toml`의 `[tui] theme = "dracula"`(문법 강조) | 관리하지 않음 |
+
+- **디자인 선택:** `CODYSSEY_TERMINAL_THEME=high-contrast ./scripts/setup-terminal-theme.sh`(또는 `neon-contrast`). 성공하면 `~/.config/codyssey-dev-bootstrap/terminal-theme`에 기록되고, 이후 `./setup.sh`와 `./verify.sh`는 기록된 디자인을 유지·검사합니다. 다른 디자인으로 바꾸면 이전 디자인만 쓰던 Herdr 키(예: Neon의 `accent`)는 **그 디자인의 값 그대로일 때만** 지우고, 직접 바꾼 값은 남깁니다.
+- **사용자 설정 보존:** Ghostty는 관리 항목 15개 중 값이 다른 줄만 바꾸고 나머지 줄(단축키, 다른 색, 주석)은 그대로 둡니다. Herdr는 위 키와 에이전트 토큰만 바꾸며 Agent Usage 단축키·사이드바 항목을 유지하고, `herdr config check` 통과 후에만 저장하고, 실행 중인 서버는 `herdr server reload-config`로 반영합니다(pane·에이전트 유지). 에이전트 토큰을 직접 꾸민 경우에는 바꾸지 않고 안내만 합니다. Claude Code는 선택된 테마가 없거나 Codyssey 테마일 때만 `~/.claude/settings.json`의 `theme`를 바꿉니다(node로 다른 키와 순서 유지). `light` 등 직접 고른 테마는 유지합니다. Codex도 `[tui] theme`가 없을 때만 한 줄 추가하고, 다른 값이 있으면 유지합니다.
+- **반복 실행:** 이미 맞는 항목은 `[SKIP]`, 다른 항목만 고칩니다. 바꿀 것이 없으면 백업도 만들지 않으며 같은 키가 두 번 들어가지 않습니다. Terminal 프로필이 이미 있으면 글꼴·기본/굵은 글씨·배경색은 그 자리에서 고치고, ANSI 색이 다르면(실행 중에는 안전하게 바꿀 수 없음) 프로필을 지우고 다시 실행하라고 안내합니다.
+- **적용 확인:** Terminal 설정은 바꾼 뒤 환경설정에서 다시 읽어 확인합니다. Ghostty는 `ghostty +validate-config`로 검사한 뒤에만 저장하고, `ghostty +show-config`로 Ghostty가 실제로 쓰는 값(다른 설정 파일까지 반영한 결과)을 읽어 확인합니다. Ghostty.app이 아직 없으면(디자인 단계는 앱 설치보다 먼저 실행) 파일만 쓰고, 실제 값은 `verify.sh`가 확인합니다. 다시 읽은 값이 다르면 `[MANUAL REQUIRED]`와 조치를 표시하고 이 단계는 실패(rc 1)로 끝나므로 `setup.sh`도 `Setup PARTIAL`이 됩니다. 실행 중인 Ghostty 창은 `Cmd+Shift+,`로 설정을 다시 읽습니다.
 - **창을 닫지 않음:** 프로필을 처음 가져올 때 Terminal이 창을 하나 엽니다. 이미 쓰고 있을 수 있으므로 스크립트가 닫지 않습니다. 필요 없으면 직접 닫으세요.
-- **백업:** 바꿀 항목이 있을 때만, 첫 변경 직전에 `~/.codyssey-backups/terminal-theme-<시각>/`에 Terminal 설정(`defaults export`), Herdr `config.toml`, Claude 테마 파일, 변경 목록(`manifest.txt`)을 저장합니다. 백업 파일 생성·복사(내용 비교 포함)나 변경 목록 기록이 하나라도 실패하면 해당 설정을 바꾸지 않고 실패로 끝냅니다. 개인 PC 로컬에만 남고 Git에는 들어가지 않습니다.
+- **백업:** 바꿀 항목이 있을 때만, 첫 변경 직전에 `~/.codyssey-backups/terminal-theme-<시각>/`(권한 700)에 Terminal 설정(`defaults export`), Herdr `config.toml`, Ghostty 설정, Claude 테마 파일과 `settings.json`, Codex `config.toml`, 디자인 기록, 변경 목록(`manifest.txt`)을 저장합니다. 백업 파일 생성·복사(내용 비교 포함)나 변경 목록 기록이 하나라도 실패하면 해당 설정을 바꾸지 않고 실패로 끝냅니다. 개인 PC 로컬에만 남고 Git에는 들어가지 않습니다.
 - **복원:**
   ```bash
   ./scripts/setup-terminal-theme.sh restore            # 가장 최근 백업
   ./scripts/setup-terminal-theme.sh restore <백업 폴더>
   ```
-  Herdr 설정과 Claude 테마 파일을 되돌리고, 이 단계가 설치한 글꼴을 지우고, Terminal 기본·시작 프로필을 이전 값으로 돌립니다(되돌린 값을 다시 읽어 확인). 복사·삭제·복원 중 하나라도 실패하면 `Restore did NOT complete`와 rc 1, 손으로 할 일이 남으면 `[MANUAL REQUIRED]`와 rc 3으로 끝나며 `Restore finished`는 모두 끝났을 때만 표시합니다. 가져온 프로필 자체는 남겨 두므로 필요하면 Terminal → 설정 → 프로필에서 삭제합니다. 프로필 색을 고쳤던 경우 완전히 되돌리려면 Terminal을 종료한 뒤 `defaults import com.apple.Terminal <백업 폴더>/com.apple.Terminal.plist`를 실행합니다.
+  변경 목록에 있는 것만 되돌립니다. Herdr·Ghostty·Codex 설정, Claude 테마 파일과 선택, 디자인 기록을 백업 내용으로 돌리거나 그 단계가 새로 만든 파일을 지우고, 설치한 글꼴을 지우고, Terminal 기본·시작 프로필을 이전 값으로 돌립니다(다시 읽어 확인). 하나라도 실패하면 `Restore did NOT complete`와 rc 1, 손으로 할 일이 남으면 `[MANUAL REQUIRED]`와 rc 3으로 끝나며, `Restore finished`는 모두 끝났을 때만 표시합니다. 가져온 프로필 자체는 남겨 두므로 필요하면 Terminal → 설정 → 프로필에서 삭제합니다. 프로필 색을 고쳤던 경우 완전히 되돌리려면 Terminal을 종료한 뒤 `defaults import com.apple.Terminal <백업 폴더>/com.apple.Terminal.plist`를 실행합니다.
 - **시험 실행 격리:** `HOME`을 다른 폴더로 바꿔 실행하면(시험) Terminal.app 설정은 계정에 묶여 있으므로 건드리지 않고, 실행 중인 Herdr 서버에도 reload를 요청하지 않습니다. `HERDR_CONFIG_PATH`를 지정한 경우에도 서버에 요청하지 않습니다.
-- **재설치:** 같은 명령을 다시 실행합니다. `./scripts/setup-terminal-theme.sh`를 단독으로 실행해도 됩니다. 일부만 하려면 `CODYSSEY_THEME_PARTS="fonts herdr"`처럼 지정하고, 이 단계를 건너뛰려면 `CODYSSEY_SKIP_TERMINAL_THEME=1 ./setup.sh`.
-- **수동 확인:** 처음 가져올 때 Terminal이 창을 하나 열었다 닫습니다. macOS가 Terminal 자동화 허용을 물으면 허용하세요. 이미 열린 창은 이전 프로필을 유지하므로 새 창을 엽니다.
-- **검증:** `./verify.sh`의 "Terminal Design (High Contrast)" 항목이 글꼴 해시, 프로필 글꼴·색 6개, 기본·시작 프로필, Herdr 테마 값과 `config check`, Claude 테마 파일을 실제로 읽어 확인합니다. 선택된 Claude 테마는 `[INFO]`로만 표시합니다.
-- **후속 검증 (미실시):** 새로 초기화된 Mac에서 Terminal 프로필을 처음 가져오는 경로는 이 Mac에 이미 적용돼 있어 아직 실제로 시험하지 않았습니다. 다음 Mac 초기화나 좌석 이동 때 `./setup.sh` 실행 결과(가져오기 창, 자동화 허용 질문, `verify.sh`의 Terminal 항목 모두 `[OK]`)를 확인해 기록합니다.
-- **update.sh / cleanup.sh와의 관계:** `update.sh`는 Codex·Claude Code만 다루며 디자인을 바꾸지 않습니다. 디자인 값이 바뀌면 `git pull` 후 `./setup.sh`(또는 이 스크립트)를 다시 실행합니다. `cleanup.sh`는 안내만 하며 글꼴·프로필·백업을 지우지 않습니다. 되돌리려면 위 `restore`를 씁니다.
+- **재설치·일부 실행:** 같은 명령을 다시 실행합니다. 일부만 하려면 `CODYSSEY_THEME_PARTS="ghostty herdr"`처럼 `fonts terminal ghostty herdr claude codex` 중에서 고르고, 이 단계를 건너뛰려면 `CODYSSEY_SKIP_TERMINAL_THEME=1 ./setup.sh`.
+- **수동 확인:** 처음 가져올 때 macOS가 Terminal 자동화 허용을 물으면 허용하세요. 이미 열린 창은 이전 프로필을 유지하므로 새 창을 엽니다.
+- **검증:** `./verify.sh`의 "Terminal Design (<디자인>)" 항목이 글꼴 해시, Terminal 프로필 글꼴·색 6개와 기본·시작 프로필, Ghostty 설정 파일·`+validate-config`·관리 값(실제 적용값)·자동 업데이트 꺼짐, Herdr 테마 값(Neon 15개)·에이전트 색·`config check`, Claude 테마 파일과 선택, Codex 테마를 실제로 읽어 확인합니다. 직접 고른 Claude·Codex 테마는 `[INFO]`로만 표시합니다.
+- **테스트:** `./tests/terminal-theme.test.sh`(임시 HOME에서 Ghostty 설치·SKIP, 디자인 적용·반복·전환·복원, 사용자 설정 보존, verify, nested 해결 스크립트), `./tests/herdr-usage.test.sh`, `./tests/zsh-path.test.sh`.
+- **후속 검증 (미실시):** 새로 초기화된 Mac에서 Terminal 프로필을 처음 가져오는 경로와, Ghostty를 처음 설치한 직후 GUI로 실행하는 경로(Gatekeeper 첫 실행 확인 창)는 아직 실제로 시험하지 않았습니다. 다음 Mac 초기화 때 `./setup.sh` 결과와 `verify.sh`의 Terminal Design·Desktop Apps 항목을 확인해 기록합니다.
+- **update.sh / cleanup.sh와의 관계:** `update.sh`는 Codex·Claude Code만 다루며 디자인과 Ghostty를 바꾸지 않습니다. 디자인 값이 바뀌면 `git pull` 후 `./setup.sh`(또는 이 스크립트)를 다시 실행합니다. `cleanup.sh`는 안내만 하며 글꼴·프로필·설정·백업을 지우지 않습니다. 되돌리려면 위 `restore`를 씁니다.
 
 ### 로그인과 권한
 
@@ -276,7 +301,7 @@ herdr plugin uninstall usagebar                          # 플러그인 자체 �
 ./verify.sh
 ```
 
-OS/CPU, 핵심 도구와 버전, 실행 파일 경로, PATH, Herdr CLI·스킬, 터미널 디자인, 필수 VS Code 확장, 데스크톱 앱을 한눈에 보여 줍니다. 단독 실행 시 ChatGPT/Claude/Discord 데스크톱 앱은 선택 항목입니다. 없으면 `[OPTIONAL / MANUAL]`, 서명 검증에 실패하면 `[WARN]`으로 표시할 뿐 검증 실패로 처리하지 않습니다. `setup.sh`에서 실행할 때는 Claude·Discord가 필수 항목이 됩니다.
+OS/CPU, 핵심 도구와 버전, 실행 파일 경로, PATH, Herdr CLI·스킬, 터미널 디자인, 필수 VS Code 확장, 데스크톱 앱을 한눈에 보여 줍니다. 단독 실행 시 ChatGPT/Claude/Discord/Ghostty 데스크톱 앱은 선택 항목입니다. 없으면 `[OPTIONAL / MANUAL]`, 서명 검증에 실패하면 `[WARN]`으로 표시할 뿐 검증 실패로 처리하지 않습니다. `setup.sh`에서 실행할 때는 Claude·Discord·Ghostty가 필수 항목이 됩니다.
 
 PATH는 세 가지를 구분해서 보여 줍니다.
 
@@ -380,8 +405,10 @@ herdr server stop
 
 실행 중인 pane·에이전트 작업이 모두 종료되므로 `cleanup.sh`는 이 명령을 자동 실행하지 않고 안내만 합니다.
 
+교육장 PC를 떠날 때의 전체 순서(작업 저장 → 에이전트 로그아웃 → `herdr server stop` → gh 로그아웃 → Ghostty 종료)는 [docs/herdr-usage-guide.md의 11장](docs/herdr-usage-guide.md#11-교육장-pc-사용-종료-시-정리)에 있습니다.
+
 v0.1의 cleanup은 의도적으로 파일을 삭제하지 않습니다. 공용 Mac에서 Git·GitHub CLI, Codex, Claude, 브라우저, VS Code의 로그인 세션을 직접 확인하도록 안내합니다. API 키·토큰·비밀번호·쿠키·인증 파일은 저장소에 커밋하지 마세요.
 
 ## 범위와 향후 계획
 
-ChatGPT 데스크톱 앱 자동 설치, 데스크톱 앱 자동 업데이트, 로그인·API 인증 자동화는 범위 밖입니다. Codex CLI 버전 고정(`CODEX_VERSION`)도 현재는 두지 않고 Node major 정책만 유지합니다.
+ChatGPT 데스크톱 앱 자동 설치, 데스크톱 앱 자동 업데이트(Ghostty도 고정 버전만 설치하고 자동 업데이트를 끔), 로그인·API 인증 자동화는 범위 밖입니다. Codex CLI 버전 고정(`CODEX_VERSION`)도 현재는 두지 않고 Node major 정책만 유지합니다.
