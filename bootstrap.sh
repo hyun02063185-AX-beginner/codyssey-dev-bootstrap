@@ -39,6 +39,11 @@ run_step "VS Code extensions" "$SCRIPT_DIR/scripts/setup-vscode.sh"
 run_step "Herdr CLI" "$SCRIPT_DIR/scripts/install-herdr.sh"
 run_step "Herdr agent skill" "$SCRIPT_DIR/scripts/setup-herdr-skill.sh"
 
+# Agent Usage plugin (pinned release), its first-run setup, and the sidebar
+# rows + keybindings. Never updates an existing install; never starts, stops or
+# restarts Herdr. CODYSSEY_SKIP_HERDR_USAGE=1 skips it.
+run_step "Herdr Agent Usage" "$SCRIPT_DIR/scripts/install-herdr-agent-usage.sh"
+
 # Terminal design (D2Coding, Terminal.app profile, Herdr colors, Claude theme file).
 # Changes only what differs; CODYSSEY_SKIP_TERMINAL_THEME=1 skips it.
 run_step "Terminal design (High Contrast)" "$SCRIPT_DIR/scripts/setup-terminal-theme.sh"

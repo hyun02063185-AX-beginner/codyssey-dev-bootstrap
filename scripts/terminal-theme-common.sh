@@ -65,7 +65,7 @@ tt_terminal_startup() { defaults read com.apple.Terminal "Startup Window Setting
 tt_toml_get() { # file section key
   [[ -r "$1" ]] || return 1
   awk -v sec="$2" -v key="$3" '
-    /^[ \t]*\[[^\[]/ { s = $0; sub(/^[ \t]*\[/, "", s); sub(/\].*$/, "", s); gsub(/[ \t]/, "", s); cur = s; next }
+    /^[ \t]*\[\[?[ \t]*[A-Za-z0-9_.-]+[ \t]*\]\]?[ \t]*(#.*)?$/ { s = $0; sub(/^[ \t]*\[/, "", s); sub(/\].*$/, "", s); gsub(/[ \t]/, "", s); cur = s; next }
     cur == sec && $0 ~ "^[ \t]*" key "[ \t]*=" {
       v = $0; sub(/^[^=]*=[ \t]*/, "", v)
       if (substr(v, 1, 1) == "\"") { v = substr(v, 2); v = substr(v, 1, index(v, "\"") - 1) }
@@ -75,6 +75,15 @@ tt_toml_get() { # file section key
 }
 
 tt_upper() { print -r -- "${(U)1}"; }
+
+# `herdr config check` exits 0 even when it reports problems; its verdict is
+# the output, exactly "config: ok". REPLY holds the output.
+tt_herdr_config_ok() { # file
+  local bin="$HOME/.local/bin/herdr"
+  [[ -x "$bin" ]] || bin="$(command -v herdr 2>/dev/null)" || return 1
+  REPLY="$(HERDR_CONFIG_PATH="$1" "$bin" config check 2>&1)"
+  [[ "$REPLY" == "config: ok" ]]
+}
 
 # --- test isolation ------------------------------------------------------------
 # Home directory of the logged-in account (from the user database, not $HOME).

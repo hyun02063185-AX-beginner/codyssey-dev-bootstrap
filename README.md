@@ -50,6 +50,7 @@ chmod +x setup.sh setup-apps.sh bootstrap.sh verify.sh update.sh cleanup.sh scri
 - VS Code 확장 `anthropic.claude-code`, `openai.chatgpt`
 - Herdr CLI (`~/.local/bin/herdr`): 공식 설치기(`https://herdr.dev/install.sh`)가 Intel/Apple Silicon 바이너리를 골라 릴리스 manifest의 SHA-256 체크섬을 확인한 뒤 설치
 - Herdr 에이전트 스킬: Codex(`~/.agents/skills/herdr`)와 Claude Code(`~/.claude/skills/herdr`)에 글로벌 설치
+- Herdr Agent Usage 플러그인(`usagebar` v0.5.26): 사이드바 사용량·컨텍스트 표시, 사용량 패널·새로고침 단축키 ([아래](#herdr-agent-usage-사용량-표시))
 - 터미널 디자인 High Contrast: D2Coding 글꼴, Terminal.app 프로필 `catppuccin-mocha-hc`, Herdr 색상, Claude Code 사용자 테마 파일 ([아래](#터미널-디자인-high-contrast))
 
 `bootstrap.sh`는 단독으로 실행해도 됩니다. 필수 시스템 도구가 없다면 원인을 표시하고, 설치 가능한 나머지 단계는 계속 시도합니다. 새 터미널을 열면 `.zshrc` 설정이 자동으로 적용되고, 이미 열려 있는 터미널에서는 `source ~/.zshrc`를 실행해야 합니다.
@@ -155,9 +156,79 @@ herdr update          # 최신 버전으로 직접 업데이트
 
 `setup.sh`/`bootstrap.sh`는 이미 설치된 Herdr를 업데이트하지 않습니다. 업데이트는 필요할 때 `herdr update`로 직접 실행하세요.
 
+### Herdr Agent Usage (사용량 표시)
+
+[Agent Usage](https://github.com/senna-lang/herdr-agent-usage) 플러그인(id `usagebar`)은 Herdr 사이드바에 에이전트별 사용 한도(`$limit`)와 컨텍스트 사용량(`$context`)을 보여 주고, 상세 패널을 엽니다. `bootstrap.sh`가 Herdr 에이전트 스킬 다음, 터미널 디자인 전에 `scripts/install-herdr-agent-usage.sh`를 실행합니다.
+
+**자동 설치 범위**
+
+| 단계 | 내용 | 이미 되어 있으면 |
+| --- | --- | --- |
+| 플러그인 | `herdr plugin install senna-lang/herdr-agent-usage --ref v0.5.26 --yes` | SKIP (업데이트하지 않음) |
+| 초기 설정 | Herdr 서버가 실행 중이면 `usagebar.setup` action 실행 → 플러그인 로그와 생성된 `~/.config/herdr/plugins/config/usagebar/config.toml`로 성공 확인 | 설정 파일이 있으면 SKIP |
+| 사이드바 | `~/.config/herdr/config.toml`의 `[ui.sidebar.agents]`에 `$limit`·`$context` 추가 | 이미 있으면 SKIP |
+| 단축키 | `ctrl+shift+u` 사용량 패널, `ctrl+shift+m` 새로고침 | 같은 설정이면 SKIP |
+
+- **버전과 출처**: 검토한 정식 릴리스 `v0.5.26`(GitHub `senna-lang/herdr-agent-usage`)을 `--ref`로 고정합니다(`versions.env`). 플러그인의 공식 설치 훅이 같은 릴리스의 실행 파일을 받아 `SHA256SUMS`와 일치할 때만 설치합니다. Go가 없어도 되며 Go를 설치하지 않습니다. 다운로드나 체크섬이 실패하면 Herdr가 플러그인을 등록하지 않고, 스크립트는 FAIL로 보고합니다.
+- **기존 설치 보호**: 같은 출처·버전이면 SKIP합니다. 다른 ref로 설치되어 있거나, 같은 id를 다른 출처·로컬 링크(`herdr plugin link`)가 쓰고 있거나, 꺼져 있으면 **변경하지 않고** WARN과 수동 방법을 표시합니다.
+- **알림·계정**: 사용량 경고 toast(`usagebar.enable-toast`, `[ui.toast]`)는 켜지 않고, Claude Code statusLine도 바꾸지 않습니다. 토큰·API 키·사용량 데이터는 이 저장소에 저장하지 않습니다.
+- **실행 중인 세션**: Herdr 서버를 시작·종료·재시작하지 않습니다. 서버가 실행 중일 때만 setup action과 `herdr server reload-config`(설정 다시 읽기, pane·에이전트 유지)를 요청합니다.
+
+**최초 실행 시 초기화 (Herdr 서버가 없던 경우)**
+
+Herdr가 실행되지 않은 상태에서 설치하면 플러그인·사이드바·단축키까지만 적용되고, 초기 설정은 `[MANUAL REQUIRED]`로 안내됩니다(설치 실패 아님). `herdr`를 실행한 뒤 **Herdr 안의 터미널에서**:
+
+```bash
+herdr plugin action invoke usagebar.setup        # 초기 설정 (한 번만)
+herdr plugin log list --plugin usagebar --limit 5  # 결과 확인: setup status "succeeded"
+herdr plugin action invoke usagebar.open-limits  # 사용량 패널 열기 (단축키 ctrl+shift+u)
+```
+
+또는 Herdr 안에서 `./setup.sh`나 `./scripts/install-herdr-agent-usage.sh`를 다시 실행해도 됩니다. 사이드바·단축키 설정은 설치 때 이미 반영되므로 `herdr server reload-config`는 config를 직접 고쳤을 때만 필요합니다.
+
+**단독 설치와 생략**
+
+```bash
+./scripts/install-herdr-agent-usage.sh            # 플러그인 + 초기 설정 + 사이드바·단축키만 실행
+CODYSSEY_SKIP_HERDR_USAGE=1 ./setup.sh            # 이 단계를 건너뛰고 나머지 설치
+CODYSSEY_HERDR_USAGE_PARTS="config" ./scripts/install-herdr-agent-usage.sh   # 일부만: plugin / setup / config
+```
+
+**단축키와 사용**
+
+| 키 | 동작 |
+| --- | --- |
+| `ctrl+shift+u` | 사용량 상세 패널 열기 (`usagebar.open-limits`) — 패널에서 `r` 새로고침, `q` 닫기 |
+| `ctrl+shift+m` | 사이드바 사용량 새로고침 (`usagebar.refresh`) |
+
+**설정 충돌 처리**
+
+- 단축키가 다른 명령에 이미 쓰이고 있으면 덮어쓰지 않고 `[WARN]`과 함께 그 동작만 등록하지 않습니다. 원하는 빈 키로 `[[keys.command]]` 블록(`type = "plugin_action"`, `command = "usagebar.open-limits"`)을 직접 추가한 뒤 `herdr config check`, `herdr server reload-config`를 실행하세요. 같은 명령을 다른 키로 이미 등록했다면 그대로 둡니다.
+- `[ui.sidebar.agents]`가 이미 있으면 새 표를 추가하지 않고, 기존 행·주석·색상(inline table)을 그대로 둔 채 `agent`가 있는 행에 `"$limit"`을, 그 다음 행으로 `["$context"]`를 추가합니다. `$limit_high`처럼 같은 종류의 항목이 이미 있으면 추가하지 않습니다. Claude·Codex의 `rows_by_agent`에도 같은 규칙을 적용하고, 다른 에이전트 설정은 건드리지 않습니다.
+- 사이드바를 dotted key(`sidebar.agents.rows = ...`)나 inline table로 작성했거나, 현재 config가 `herdr config check`를 통과하지 못하면 config를 바꾸지 않고 안내만 합니다.
+
+**백업과 복구**
+
+config를 바꿀 때만 바꾸기 전 파일을 `~/.codyssey-backups/herdr-agent-usage-<시각>/`에 보관합니다. 새 내용은 임시 파일에 먼저 쓰고 `herdr config check`가 `config: ok`일 때만 반영하며, 쓰기에 실패하면 원본을 되돌립니다.
+
+```bash
+./scripts/install-herdr-agent-usage.sh restore          # 가장 최근 변경 이전으로 config 복구
+./scripts/install-herdr-agent-usage.sh restore <폴더>   # 특정 백업으로 복구
+herdr plugin uninstall usagebar                          # 플러그인 자체 제거 (필요할 때만)
+```
+
+**사용량이 나타나지 않을 때**
+
+설치 확인(`./verify.sh`의 Herdr Agent Usage 항목)과 실제 사용량 표시는 별개입니다. 수치가 비어 있어도 설치 실패가 아닙니다.
+
+1. `./verify.sh`에서 Plugin·Binary·Setup·Sidebar·Key·Config check가 모두 OK인지 확인합니다. Setup이 `[MANUAL]`이면 위의 초기화 명령을 실행합니다.
+2. Herdr pane 안에서 Codex·Claude Code에 **로그인한 상태로** 한 번 이상 대화를 끝내야 해당 pane의 사이드바에 값이 생깁니다(`herdr pane get <pane-id>`의 `tokens.context`, `tokens.limit`).
+3. Claude의 5시간/7일 한도는 Claude Code statusLine 연동이 있어야 표시됩니다. 이 저장소는 statusLine을 바꾸지 않으므로, 필요하면 패널 안내(`usagebar.setup` 출력)에 따라 직접 설정합니다. 컨텍스트 사용량은 연동 없이도 표시됩니다.
+4. 플러그인 실행 기록: `herdr plugin log list --plugin usagebar --limit 5`
+
 ### 터미널 디자인 (High Contrast)
 
-교육장 Mac에서 승인한 터미널 디자인(2026-12-02)을 그대로 복원합니다. `bootstrap.sh`가 Herdr 다음 단계로 `scripts/setup-terminal-theme.sh`를 실행합니다. 값의 원본은 실제 적용된 설정에서 가져온 [`terminal/`](terminal) 폴더 파일입니다.
+교육장 Mac에서 승인한 터미널 디자인(2026-12-02)을 그대로 복원합니다. `bootstrap.sh`가 Herdr Agent Usage 다음 단계로 `scripts/setup-terminal-theme.sh`를 실행합니다. 값의 원본은 실제 적용된 설정에서 가져온 [`terminal/`](terminal) 폴더 파일입니다.
 
 | 항목 | 내용 |
 | --- | --- |

@@ -5,6 +5,7 @@ source "$SCRIPT_DIR/scripts/common.sh"
 source "$SCRIPT_DIR/scripts/apps-common.sh"
 source "$SCRIPT_DIR/scripts/terminal-theme-common.sh"
 source "$SCRIPT_DIR/scripts/zsh-path-block.sh"
+source "$SCRIPT_DIR/scripts/herdr-usage-common.sh"
 
 status_failures=0
 report() {
@@ -174,6 +175,72 @@ for entry in "Codex skill:$HOME/.agents/skills/herdr" "Claude Code skill:$HOME/.
   fi
 done
 
+# Herdr Agent Usage: read-only. No setup action, no new pane, no config write;
+# herdr is not even called when no plugin was ever installed.
+print -- ""
+print -- "Herdr Agent Usage (plugin $HAU_ID)"
+if [[ -n "${CODYSSEY_SKIP_HERDR_USAGE:-}" ]]; then
+  info "Agent Usage" "skipped (CODYSSEY_SKIP_HERDR_USAGE)" "SKIP"
+elif ! hau_have_herdr; then
+  report "Agent Usage" "Herdr CLI not installed" "MISSING"
+else
+  hau_plugin_read
+  hau_plugin_state
+  plugin_detail="$REPLY"
+  case "$HAU_STATE" in
+    none)      report "Plugin" "not installed (./scripts/install-herdr-agent-usage.sh)" "MISSING" ;;
+    ok)        report "Plugin" "$plugin_detail" "OK" ;;
+    other-ref) info "Plugin" "$plugin_detail; expected $HAU_REF" "WARN" ;;
+    local|foreign) info "Plugin" "$plugin_detail (not managed by setup)" "WARN" ;;
+    disabled)  report "Plugin" "$plugin_detail (herdr plugin enable $HAU_ID)" "DISABLED" ;;
+    broken)    report "Plugin" "github:$HAU_REPO@${HAU_P[ref]}" "OK" ;;
+  esac
+  if [[ "$HAU_STATE" != none ]]; then
+    [[ "${HAU_P[enabled]}" == true ]] && report "Enabled" "yes" "OK" || report "Enabled" "no (herdr plugin enable $HAU_ID)" "DISABLED"
+    if hau_plugin_binary; then report "Binary" "$REPLY" "OK"; else report "Binary" "$REPLY" "FAIL"; fi
+    # Initialized = the plugin config the setup action seeds. Without a server
+    # the setup cannot have run yet: MANUAL, not an install failure. A setup
+    # that ran and failed is reported as FAIL.
+    if [[ -f "$HAU_PLUGIN_CONFIG" ]]; then
+      report "Setup" "${HAU_PLUGIN_CONFIG/#$HOME/~}" "OK"
+    elif ! hau_server_allowed || ! hau_server_running; then
+      info "Setup" "pending: start herdr, then herdr plugin action invoke usagebar.setup" "MANUAL"
+    else
+      setup_status="$(hau_last_setup_status)"
+      case "$setup_status" in
+        "")      info "Setup" "not run yet: herdr plugin action invoke usagebar.setup" "MANUAL" ;;
+        running) info "Setup" "usagebar.setup still running" "MANUAL" ;;
+        # It ran (successfully or not) and left no plugin config: a real error.
+        *)       report "Setup" "usagebar.setup $setup_status but no ${HAU_PLUGIN_CONFIG/#$HOME/~} (herdr plugin log list --plugin $HAU_ID)" "FAIL" ;;
+      esac
+    fi
+  fi
+  hau_plan "$TT_HERDR_CONFIG"
+  case "$HAU_SIDEBAR" in
+    ok) report "Sidebar" "\$limit + \$context in [ui.sidebar.agents]" "OK" ;;
+    unsupported) info "Sidebar" "custom layout not checked: ${${(M)HAU_NOTES:#sidebar:*}[1]#sidebar: }" "WARN" ;;
+    *) report "Sidebar" "\$limit/\$context not shown (./scripts/install-herdr-agent-usage.sh)" "MISSING" ;;
+  esac
+  for k in $HAU_KEYS; do
+    cmd="${${k#*|}%%|*}"
+    case "${HAU_KEY[$cmd]}" in
+      ok)         report "Key ${k%%|*}" "$cmd" "OK" ;;
+      custom:*)   info "Key $cmd" "bound to ${HAU_KEY[$cmd]#custom:}" "OK" ;;
+      conflict:*) info "Key ${k%%|*}" "used by ${HAU_KEY[$cmd]#conflict:}; $cmd unbound" "WARN" ;;
+      *)          report "Key ${k%%|*}" "$cmd not bound" "MISSING" ;;
+    esac
+  done
+  if [[ ! -f "$TT_HERDR_CONFIG" ]]; then
+    report "Config check" "${TT_HERDR_CONFIG/#$HOME/~} missing" "MISSING"
+  elif tt_herdr_config_ok "$TT_HERDR_CONFIG"; then
+    report "Config check" "herdr config check: ok" "OK"
+  else
+    report "Config check" "$(hau_line 2 "$REPLY")" "FAIL"
+  fi
+  # Install checks above; actual numbers depend on the agents' sign-in and data.
+  info "Usage numbers" "after a signed-in Claude/Codex turn (not an install check)" "INFO"
+fi
+
 print -- ""
 print -- "Terminal Design (High Contrast)"
 if [[ -n "${CODYSSEY_SKIP_TERMINAL_THEME:-}" ]]; then
@@ -213,7 +280,7 @@ else
     report "Herdr ${kv%%=*}" "${herdr_value:-not set}" "$result"
   done
   if [[ -x "$herdr_bin" ]]; then
-    "$herdr_bin" config check >/dev/null 2>&1 && report "Herdr config check" "ok" "OK" || report "Herdr config check" "issues: herdr config check" "FAIL"
+    tt_herdr_config_ok "$TT_HERDR_CONFIG" && report "Herdr config check" "ok" "OK" || report "Herdr config check" "issues: herdr config check" "FAIL"
   fi
   if [[ -f "$TT_CLAUDE_THEME" ]] && cmp -s "$TT_DATA_DIR/claude-theme-$CLAUDE_THEME_SLUG.json" "$TT_CLAUDE_THEME"; then
     report "Claude theme file" "~/.claude/themes/$CLAUDE_THEME_SLUG.json" "OK"

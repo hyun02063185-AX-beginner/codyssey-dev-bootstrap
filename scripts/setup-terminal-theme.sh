@@ -230,7 +230,7 @@ herdr_reload() { # message
 toml_set() { # file section key value  — set one string key inside [section], keep everything else
   awk -v sec="$2" -v key="$3" -v line="$3 = \"$4\"" '
     function hdr(l, s) { s = l; sub(/^[ \t]*\[/, "", s); sub(/\].*$/, "", s); gsub(/[ \t]/, "", s); return s }
-    /^[ \t]*\[[^\[]/ { if (cur == sec && !done) { print line; done = 1 } cur = hdr($0); print; next }
+    /^[ \t]*\[\[?[ \t]*[A-Za-z0-9_.-]+[ \t]*\]\]?[ \t]*(#.*)?$/ { if (cur == sec && !done) { print line; done = 1 } cur = hdr($0); print; next }
     cur == sec && !done && $0 ~ "^[ \t]*" key "[ \t]*=" { print line; done = 1; next }
     { print }
     END { if (!done) { if (cur == sec) print line; else { print ""; print "[" sec "]"; print line } } }' "$1"
@@ -262,7 +262,7 @@ apply_herdr() {
     toml_set "$next" "$sec" "$key" "$val" > "$next.tmp" && mv "$next.tmp" "$next" || { rm -f "$next" "$next.tmp"; error "Could not update Herdr config."; return 1; }
     install "Herdr [$sec] $key = \"$val\""
   done
-  if command -v herdr >/dev/null 2>&1 && ! HERDR_CONFIG_PATH="$next" herdr config check >/dev/null 2>&1; then
+  if command -v herdr >/dev/null 2>&1 && ! tt_herdr_config_ok "$next"; then
     rm -f "$next"
     error "The updated Herdr config did not pass 'herdr config check'; the original was kept."
     return 1
