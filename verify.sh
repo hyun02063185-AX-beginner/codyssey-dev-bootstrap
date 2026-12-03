@@ -4,6 +4,7 @@ SCRIPT_DIR="${0:A:h}"
 source "$SCRIPT_DIR/scripts/common.sh"
 source "$SCRIPT_DIR/scripts/apps-common.sh"
 source "$SCRIPT_DIR/scripts/terminal-theme-common.sh"
+source "$SCRIPT_DIR/scripts/zsh-path-block.sh"
 
 status_failures=0
 report() {
@@ -53,18 +54,81 @@ for entry in 'Codex:codex:--version' 'Claude:claude:--version' 'GitHub CLI:gh:--
   report "$parts[1]" "$value" "$result"
 done
 
+info() { printf '  %-18s %-28s [%s]\n' "$1" "$2" "$3"; }
+
+# 1) Installer process: PATH as scripts/common.sh set it for these scripts.
+#    Shows the tools are installed; says nothing about the user's terminal.
 print -- ""
-print -- "Executables"
-for executable in volta node npm codex claude gh; do
+print -- "Executables (installer process PATH, set by scripts/common.sh)"
+for executable in $ZPB_TOOLS; do
   executable_path="$(command -v "$executable" 2>/dev/null || print -- 'not found')"
   [[ "$executable_path" == "not found" ]] && result="MISSING" || result="OK"
-  report "$executable" "$executable_path" "$result"
+  report "$executable" "${executable_path/#$HOME/~}" "$result"
 done
 
+# 2) A new interactive login zsh started with a clean environment, i.e. what a
+#    new terminal window gets from ~/.zshrc. Nothing is inherited from (1).
 print -- ""
-print -- "PATH"
-path_contains "$VOLTA_HOME/bin" && report "Volta bin" "$VOLTA_HOME/bin" "OK" || report "Volta bin" "$VOLTA_HOME/bin" "MISSING"
-path_contains "$HOME/.local/bin" && report "Local bin" "$HOME/.local/bin" "OK" || report "Local bin" "$HOME/.local/bin" "MISSING"
+print -- "New zsh (zsh -l -i, clean environment; what a new terminal gets)"
+zpb_plan "$HOME/.zshrc"
+if [[ "$ZPB_STATE" == ok ]]; then
+  report "~/.zshrc block" "complete" "OK"
+elif [[ "$ZPB_STATE" == outdated ]]; then
+  # Works in a new shell; only `source ~/.zshrc` adds duplicates. ./setup.sh updates it.
+  info "~/.zshrc block" "outdated (run ./setup.sh to update)" "WARN"
+else
+  report "~/.zshrc block" "$ZPB_STATE: ${ZPB_NOTES[1]} (run ./setup.sh)" "FAIL"
+fi
+typeset -A fresh_tool_path fresh_tool_version
+fresh_path=""
+fresh_output="$(zpb_fresh_probe)"
+while IFS='|' read -r kind name tool_path tool_version; do
+  case "$kind" in
+    PATH) fresh_path="$name${tool_path:+|$tool_path}" ;;
+    TOOL) fresh_tool_path[$name]="$tool_path"; fresh_tool_version[$name]="$tool_version" ;;
+  esac
+done <<< "$fresh_output"
+if [[ -z "$fresh_path" ]]; then
+  report "new zsh" "did not start or timed out" "FAIL"
+else
+  for dir in "$HOME/.volta/bin" "$HOME/.local/bin"; do
+    count="$(zpb_count_entry "$fresh_path" "$dir")"
+    if (( count == 0 )); then
+      report "PATH entry" "${dir/#$HOME/~} missing" "MISSING"
+    elif (( count == 1 )); then
+      report "PATH entry" "${dir/#$HOME/~}" "OK"
+    else
+      info "PATH entry" "${dir/#$HOME/~} appears $count times" "WARN"
+    fi
+  done
+  for tool in $ZPB_TOOLS; do
+    expected="$HOME/$ZPB_TOOL_DIR[$tool]/$tool"
+    if [[ -n "$fresh_tool_path[$tool]" && -n "$fresh_tool_version[$tool]" ]]; then
+      report "$tool" "${fresh_tool_path[$tool]/#$HOME/~}  $fresh_tool_version[$tool]" "OK"
+    elif [[ -n "$fresh_tool_path[$tool]" ]]; then
+      report "$tool" "${fresh_tool_path[$tool]/#$HOME/~} found but '--version' failed" "FAIL"
+    elif [[ -x "$expected" ]]; then
+      report "$tool" "installed at ${expected/#$HOME/~} but not on a new zsh PATH" "MISSING"
+    else
+      report "$tool" "not found in a new zsh" "MISSING"
+    fi
+  done
+fi
+
+# 3) The terminal that started this script. A script cannot change its parent
+#    shell's PATH; this is reported only, with what to run there.
+print -- ""
+print -- "Current terminal (reported only; a script cannot change it)"
+caller_missing=0
+for dir in "$HOME/.volta/bin" "$HOME/.local/bin"; do
+  case ":${CODYSSEY_CALLER_PATH:-}:" in
+    *":$dir:"*) info "PATH entry" "${dir/#$HOME/~}" "INFO" ;;
+    *) info "PATH entry" "${dir/#$HOME/~} not loaded yet" "ACTION"; caller_missing=1 ;;
+  esac
+done
+if (( caller_missing )); then
+  print -- "  -> in this terminal run: source ~/.zshrc   then: herdr --version"
+fi
 
 print -- ""
 print -- "Shell UX"
@@ -95,7 +159,8 @@ else
   report "CLI" "not found or does not run" "MISSING"
   report "CLI version" "not found" "MISSING"
 fi
-herdr_path="$(command -v herdr 2>/dev/null || print -- 'not found')"
+# Resolved in a new zsh (see above), not in this process.
+herdr_path="${fresh_tool_path[herdr]:-not found in a new zsh}"
 [[ "$herdr_path" == "$herdr_bin" ]] && result="OK" || result="MISSING"
 report "CLI path" "${herdr_path/#$HOME/~}" "$result"
 for entry in "Codex skill:$HOME/.agents/skills/herdr" "Claude Code skill:$HOME/.claude/skills/herdr"; do

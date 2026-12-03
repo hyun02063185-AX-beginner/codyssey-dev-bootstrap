@@ -78,8 +78,18 @@ if command -v gh >/dev/null 2>&1 && ! gh auth status --hostname github.com >/dev
 fi
 print -- "  - Sign in yourself to GitHub, Codex, Claude Code, Claude, Discord (and ChatGPT)."
 print -- "  - Approve macOS permission prompts (notifications, accessibility, ...) when apps ask."
-print -- "  - Open a new terminal so ~/.zshrc changes take effect."
 print -- "  - Before leaving a shared Mac: ./cleanup.sh (gh auth logout, herdr server stop)."
+
+print -- ""
+print -- "Apply PATH to THIS terminal"
+print -- "  The PATH is set in ~/.zshrc, but a script cannot change the PATH of the"
+print -- "  terminal that started it. Run these two commands here:"
+print -- ""
+print -- "      source ~/.zshrc"
+print -- "      herdr --version"
+print -- ""
+print -- "  New terminal windows load ~/.zshrc by themselves. Running Herdr"
+print -- "  sessions and agents are not affected."
 
 print -- ""
 rule

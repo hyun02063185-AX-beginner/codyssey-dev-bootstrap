@@ -14,6 +14,13 @@ if [[ -f "$PROJECT_ROOT/versions.env" ]]; then
 fi
 : "${NODE_VERSION:=24}"
 
+# PATH of the terminal that started setup, recorded before it is changed below
+# (first script only; child scripts inherit it). Used for reporting only.
+export CODYSSEY_CALLER_PATH="${CODYSSEY_CALLER_PATH-$PATH}"
+
+# Installer-process PATH only: lets these scripts find tools they just installed.
+# It never reaches the user's terminal; ~/.zshrc does that (setup-zsh-path.sh),
+# and verify.sh checks a new zsh separately instead of trusting this PATH.
 export VOLTA_HOME="${VOLTA_HOME:-$HOME/.volta}"
 case ":$PATH:" in
   *":$VOLTA_HOME/bin:"*) ;;
