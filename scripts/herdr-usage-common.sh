@@ -146,11 +146,14 @@ _hau_header() {
 #   _hau_rs/_hau_re  start/end offsets of each inner array
 #   _hau_rt          string literals of each inner array, separated by \x1e
 #   _hau_end         offset of the closing bracket
-# Fails for anything else (nested arrays in inline tables, strings at the outer
-# level, unterminated values), so such input is never rewritten.
+# Row elements may be inline tables, which may hold arrays and tables of their
+# own (a colored token such as { token = "agent", rules = [{ ... }] }); their
+# string literals count as tokens of the row. Fails for anything else (arrays
+# nested directly in a row, strings at the outer level, unbalanced or
+# unterminated values), so such input is never rewritten.
 _hau_scan() {
   emulate -L zsh; setopt no_multibyte extended_glob
-  local v="$1" c q="" cur="" tok="" esc=0 depth=0 i n=${#1}
+  local v="$1" c q="" cur="" tok="" esc=0 depth=0 inl=0 i n=${#1}
   _hau_rs=() _hau_re=() _hau_rt=() _hau_end=0
   for (( i = 1; i <= n; i++ )); do
     c="${v[i]}"
@@ -166,11 +169,14 @@ _hau_scan() {
     case "$c" in
       '"'|"'") q="$c"; cur="" ;;
       '#') while (( i < n )) && [[ "${v[i+1]}" != $'\n' ]]; do (( i++ )); done ;;
-      '[') (( depth++ )); (( depth > 2 )) && return 1; (( depth == 2 )) && { _hau_rs+=($i); tok=""; } ;;
-      ']') (( depth == 2 )) && { _hau_re+=($i); _hau_rt+=("$tok"); }
+      # inl counts the brackets and braces opened inside a row's inline tables.
+      '[') if (( inl )); then (( inl++ )); continue; fi
+           (( depth++ )); (( depth > 2 )) && return 1; (( depth == 2 )) && { _hau_rs+=($i); tok=""; } ;;
+      ']') if (( inl )); then (( inl-- )); (( inl )) || return 1; continue; fi
+           (( depth == 2 )) && { _hau_re+=($i); _hau_rt+=("$tok"); }
            (( depth-- )); (( depth == 0 )) && { _hau_end=$i; return 0; } ;;
-      '{') (( depth >= 2 )) || return 1; (( depth++ )) ;;
-      '}') (( depth-- )) ;;
+      '{') (( depth >= 2 )) || return 1; (( inl++ )) ;;
+      '}') (( inl )) || return 1; (( inl-- )) ;;
     esac
   done
   return 1

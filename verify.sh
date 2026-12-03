@@ -242,10 +242,14 @@ else
 fi
 
 print -- ""
-print -- "Terminal Design (High Contrast)"
+print -- "Terminal Design ($THEME_LABEL)"
 if [[ -n "${CODYSSEY_SKIP_TERMINAL_THEME:-}" ]]; then
   printf '  %-18s %-28s [%s]\n' "design" "skipped (CODYSSEY_SKIP_TERMINAL_THEME)" "SKIP"
 else
+  if [[ -n "$TT_THEME_ERROR" ]]; then
+    report "Design" "$TT_THEME_ERROR" "FAIL"
+  fi
+  info "Design" "$TT_THEME ($TT_THEME_SOURCE)" "INFO"
   for entry in "D2Coding:$D2CODING_REGULAR:$D2CODING_REGULAR_SHA256" "D2Coding Bold:$D2CODING_BOLD:$D2CODING_BOLD_SHA256"; do
     font_state="$(tt_font_state "${${entry#*:}%%:*}" "${entry##*:}")"
     [[ "$font_state" == OK ]] && report "${entry%%:*}" "$D2CODING_VERSION, SHA-256 verified" "OK" ||
@@ -271,6 +275,42 @@ else
   report "Default profile" "$(tt_terminal_default)" "$result"
   [[ "$(tt_terminal_startup)" == "$TERMINAL_PROFILE_NAME" ]] && result="OK" || result="MISMATCH"
   report "Startup profile" "$(tt_terminal_startup)" "$result"
+  # Ghostty: the managed keys, as Ghostty itself resolves them (+show-config
+  # reads every config file it uses); without the app, from the config file.
+  if [[ -n "${GHOSTTY_CONFIG_FILE:-}" ]]; then
+    ghostty_entries=("${(@f)$(tt_ghostty_entries)}")
+    if [[ -f "$TT_GHOSTTY_CONFIG" ]]; then
+      report "Ghostty config" "${TT_GHOSTTY_CONFIG/#$HOME/~}" "OK"
+    else
+      report "Ghostty config" "missing: ${TT_GHOSTTY_CONFIG/#$HOME/~}" "MISSING"
+    fi
+    if ghostty_bin="$(tt_ghostty_bin)"; then
+      if "$ghostty_bin" +validate-config >/dev/null 2>&1; then
+        report "Ghostty validate" "+validate-config: ok" "OK"
+      else
+        report "Ghostty validate" "errors: ghostty +validate-config" "FAIL"
+      fi
+      ghostty_diff="$(tt_ghostty_effective_mismatches)"
+    else
+      info "Ghostty values" "app not installed: file checked only" "INFO"
+      ghostty_diff=""
+      for line in $ghostty_entries; do
+        id="${line%%|*}"; want="${line##*|}"
+        got="$(tt_ghostty_file_value "$TT_GHOSTTY_CONFIG" "$id")"
+        [[ "${(L)got}" == "${(L)want}" ]] || ghostty_diff+="$id ${got:-unset} (expected $want)"$'\n'
+      done
+    fi
+    if [[ -z "${ghostty_diff//[[:space:]]/}" ]]; then
+      report "Ghostty settings" "${#ghostty_entries}/${#ghostty_entries} as approved" "OK"
+    else
+      for line in ${(f)ghostty_diff}; do report "Ghostty ${line%% *}" "${line#* }" "MISMATCH"; done
+    fi
+    auto_update="$(tt_ghostty_file_value "$TT_GHOSTTY_CONFIG" auto-update)"
+    if [[ -n "$ghostty_bin" ]]; then
+      auto_update="$(tt_ghostty_effective | awk -F'|' '$1 == "auto-update" { print $2; exit }')"
+    fi
+    [[ "$auto_update" == off ]] && report "Ghostty auto-update" "off" "OK" || report "Ghostty auto-update" "${auto_update:-not off}" "MISMATCH"
+  fi
   herdr_value="$(tt_toml_get "$TT_HERDR_CONFIG" theme name)"
   [[ "$herdr_value" == "$HERDR_THEME_NAME" ]] && result="OK" || result="MISMATCH"
   report "Herdr theme" "${herdr_value:-not set}" "$result"
@@ -279,6 +319,21 @@ else
     [[ "$(tt_upper "$herdr_value")" == "$(tt_upper "${kv#*=}")" ]] && result="OK" || result="MISMATCH"
     report "Herdr ${kv%%=*}" "${herdr_value:-not set}" "$result"
   done
+  # Sidebar agent name: colored per agent (Neon) or the plain token (High Contrast).
+  agent_state="$(tt_agent_token_state "$TT_HERDR_CONFIG")"
+  if [[ -n "$HERDR_AGENT_TOKEN" ]]; then
+    case "$agent_state" in
+      colored) report "Herdr agent colors" "claude #FF9838, codex #38BDF8" "OK" ;;
+      plain)   report "Herdr agent colors" "plain \"agent\" token" "MISMATCH" ;;
+      none)    info "Herdr agent colors" "no sidebar rows (Agent Usage step)" "WARN" ;;
+      *)       info "Herdr agent colors" "customized token kept" "INFO" ;;
+    esac
+  else
+    case "$agent_state" in
+      plain|none) report "Herdr agent name" "plain (no per-agent colors)" "OK" ;;
+      *)          info "Herdr agent name" "colored/custom token kept" "INFO" ;;
+    esac
+  fi
   if [[ -x "$herdr_bin" ]]; then
     tt_herdr_config_ok "$TT_HERDR_CONFIG" && report "Herdr config check" "ok" "OK" || report "Herdr config check" "issues: herdr config check" "FAIL"
   fi
@@ -287,9 +342,25 @@ else
   else
     report "Claude theme file" "missing or different" "MISSING"
   fi
-  # Which theme is selected is a personal choice; reported only.
-  claude_theme="$(plutil -extract theme raw -o - "$HOME/.claude/settings.json" 2>/dev/null)" || claude_theme="default"
-  printf '  %-18s %-28s [%s]\n' "Claude selected" "$claude_theme (/theme to change)" "INFO"
+  # Selection: setup sets it unless the user chose another theme (kept, INFO).
+  claude_theme="$(tt_claude_selected)"
+  if [[ "$claude_theme" == "custom:$CLAUDE_THEME_SLUG" ]]; then
+    report "Claude selected" "$claude_theme" "OK"
+  elif tt_claude_selection_ours "$claude_theme"; then
+    report "Claude selected" "${claude_theme:-none} (expected custom:$CLAUDE_THEME_SLUG)" "MISMATCH"
+  else
+    info "Claude selected" "$claude_theme (your choice; /theme)" "INFO"
+  fi
+  if [[ -n "${CODEX_TUI_THEME:-}" ]]; then
+    codex_theme="$(tt_codex_theme)"
+    if [[ "$codex_theme" == "$CODEX_TUI_THEME" ]]; then
+      report "Codex theme" "$codex_theme" "OK"
+    elif [[ -z "$codex_theme" ]]; then
+      report "Codex theme" "not set (expected $CODEX_TUI_THEME)" "MISSING"
+    else
+      info "Codex theme" "$codex_theme (your choice)" "INFO"
+    fi
+  fi
 fi
 
 print -- ""
@@ -331,7 +402,7 @@ print -- ""
 # apps it installs, so a missing or unverified one becomes a failure there.
 required_apps=(${=CODYSSEY_REQUIRED_APPS:-})
 print -- "Desktop Apps"
-for app in ChatGPT Claude Discord; do
+for app in ChatGPT Claude Discord Ghostty; do
   if app_path="$(find_app "$app")"; then
     if app_check "$app_path" "$app"; then
       report "$app" "$REPLY  $app_path" "OK"
